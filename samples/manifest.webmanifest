@@ -1,8 +1,8 @@
 {
-  "name": "3DCAD — 発注図面から 3D・プレゼン・AR",
+  "name": "3DCAD",
   "short_name": "3DCAD",
   "description": "2D 図面（DXF・JWW・SXF・PDF）から 3D をつくり、プレゼン資料・AR にするソフト",
-  "id": "./",
+  "id": "/3DCAD/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
