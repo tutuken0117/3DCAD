@@ -21,7 +21,17 @@
     {
       "action": "./",
       "accept": {
-        "application/x-3dcad": [".3dcad"],
+        "application/x-3dcad": [".3dcad"]
+      },
+      "icons": [
+        { "src": "icons/file-3dcad-256.png", "sizes": "256x256", "type": "image/png" },
+        { "src": "icons/file-3dcad-48.png", "sizes": "48x48", "type": "image/png" },
+        { "src": "icons/file-3dcad.svg", "sizes": "any", "type": "image/svg+xml" }
+      ]
+    },
+    {
+      "action": "./",
+      "accept": {
         "application/x-jww": [".jww"],
         "application/dxf": [".dxf"],
         "application/x-sfc": [".sfc"]
