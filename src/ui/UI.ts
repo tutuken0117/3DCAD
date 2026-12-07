@@ -195,7 +195,9 @@ export class UI {
             <button data-style="wireframe">面: 非表示（ワイヤー）</button>
           </div>
         </div>
-        <button data-act="zoom" class="icon" title="全体表示 (Shift+Z)">${ICONS.zoom}</button>
+        <button data-act="zoom-in" class="icon" title="拡大（立ち位置では前へ）" aria-label="拡大">${ICONS.zoomIn}</button>
+        <button data-act="zoom-out" class="icon" title="縮小（立ち位置では後ろへ）" aria-label="縮小">${ICONS.zoomOut}</button>
+        <button data-act="zoom" class="icon" title="全体表示 (Shift+Z)" aria-label="全体表示">${ICONS.zoom}</button>
       </div>
       <button class="install-button" data-act="install" hidden title="デスクトップのアプリとしてインストール（専用ウィンドウ・オフラインで起動）">${ICONS.install}<span>アプリにする</span></button>
       <button class="icon fullview-button" data-act="fullview" title="モデルだけを全画面で表示">${ICONS.expand}</button>
@@ -351,6 +353,7 @@ export class UI {
       if (act === 'undo') app.undo();
       if (act === 'redo') app.redo();
       if (act === 'zoom') app.zoomExtents();
+      if (act === 'zoom-in' || act === 'zoom-out') app.zoomStep(act === 'zoom-in');
       if (act === 'ortho') {
         app.viewport.setOrtho(!app.viewport.isOrtho);
         this.toast(app.viewport.isOrtho ? '平行投影' : '透視投影');
