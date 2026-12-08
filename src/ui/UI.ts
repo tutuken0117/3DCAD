@@ -194,8 +194,7 @@ export class UI {
             <button data-style="xray">面: 透過（X 線）</button>
             <button data-style="wireframe">面: 非表示（ワイヤー）</button>
             <hr>
-            <button data-act="mouse-left-orbit" class="mouse-opt" title="左ドラッグで視点を回します。クリックはこれまでどおり。範囲選択などは Shift+左ドラッグ">左ドラッグで視点を回す</button>
-            <button data-act="mouse-middle-pan" class="mouse-opt" title="ホイールを押し込んだままのドラッグでパン（平行移動）。Shift+中ボタンで回す">ホイール押し込みでパン</button>
+            <button data-act="mouse-left-orbit" class="mouse-opt" title="左ドラッグ＝回す、右ドラッグ＝範囲選択、ホイール押し込み＝平行移動。クリックと右クリックのメニューはこれまでどおり">左ドラッグで回す・右ドラッグで範囲選択</button>
           </div>
         </div>
         <button data-act="zoom-in" class="icon" title="拡大（立ち位置では前へ）" aria-label="拡大">${ICONS.zoomIn}</button>
@@ -339,18 +338,14 @@ export class UI {
       if (act === 'restore') void app.restoreAutosave();
       if (act === 'save') void app.saveProject();
       if (act === 'save-as') void app.saveProject(true);
-      if (act === 'mouse-left-orbit' || act === 'mouse-middle-pan') {
-        if (act === 'mouse-left-orbit') app.setMouseSettings({ leftDragOrbit: !app.mouse.leftDragOrbit });
-        else app.setMouseSettings({ middlePan: !app.mouse.middlePan });
+      if (act === 'mouse-left-orbit') {
+        app.setMouseSettings({ leftDragOrbit: !app.mouse.leftDragOrbit });
         this.refreshMouse();
         this.toast(
-          act === 'mouse-left-orbit'
-            ? app.mouse.leftDragOrbit
-              ? '左ドラッグで視点を回します（クリックはこれまでどおり。範囲選択は Shift+左ドラッグ）'
-              : '左ドラッグはツールの操作に戻しました'
-            : app.mouse.middlePan
-              ? 'ホイールを押し込んでドラッグでパン、Shift+押し込みで回します'
-              : 'ホイールを押し込んでドラッグで回す（これまでどおり）に戻しました',
+          app.mouse.leftDragOrbit
+            ? '左ドラッグ＝回す、右ドラッグ＝範囲選択、ホイール押し込み＝平行移動 にしました'
+            : 'これまでの割り当て（中ボタン＝回す、右ドラッグ＝平行移動、左ドラッグ＝範囲選択）に戻しました',
+          4000,
         );
       }
       if (act === 'save-mode-ask' || act === 'save-mode-download') {
@@ -659,7 +654,7 @@ export class UI {
   refreshMouse(): void {
     const m = this.app.mouse;
     this.root.querySelectorAll<HTMLButtonElement>('.mouse-opt').forEach((b) => {
-      const on = b.dataset.act === 'mouse-left-orbit' ? m.leftDragOrbit : m.middlePan;
+      const on = m.leftDragOrbit;
       b.classList.toggle('checked', on);
       b.textContent = `${on ? '✓ ' : '　 '}${b.textContent!.replace(/^(✓ |　 )/, '')}`;
     });
@@ -1754,8 +1749,7 @@ export class UI {
         <tr><td>中ボタンドラッグ</td><td>視点の回転</td></tr>
         <tr><td>Shift+中 / 右ドラッグ</td><td>パン（平行移動）</td></tr>
         <tr><td>ホイール</td><td>ズーム（カーソル位置へ）</td></tr>
-        <tr><td>表示 ▾ →「左ドラッグで視点を回す」</td><td>オンにすると左ドラッグで回転（クリックはツールの操作のまま。範囲選択などは Shift+左ドラッグ）</td></tr>
-        <tr><td>表示 ▾ →「ホイール押し込みでパン」</td><td>オンにすると中ボタンドラッグでパン、Shift+中で回転</td></tr>
+        <tr><td>表示 ▾ →「左ドラッグで回す・右ドラッグで範囲選択」</td><td>オンにすると 左ドラッグ＝回す、右ドラッグ＝範囲選択（どのツールからでも）、ホイール押し込み＝平行移動。クリックと右クリックのメニューはそのまま</td></tr>
         <tr><td>Space</td><td>選択</td></tr>
         <tr><td>L / R / C</td><td>線 / 長方形 / 円</td></tr>
         <tr><td>P</td><td>プッシュ/プル</td></tr>

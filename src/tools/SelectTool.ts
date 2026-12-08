@@ -30,7 +30,7 @@ export class SelectTool extends Tool {
     if (this.viewing()) return 'ドラッグで視点を回転・ホイール／ピンチで拡大縮小。図形を選ぶときは、同じ図形を 2 回タップ（ダブルクリック）';
     return this.app.model.activeGroup
       ? 'グループを編集中。外側をクリックするか Esc で編集を終了します'
-      : 'クリックで選択（Shift で追加/解除）。ダブルクリックで面と境界（グループなら中を編集）、トリプルクリックでつながった全体。ドラッグで範囲選択。Ctrl+G でグループ化';
+      : `クリックで選択（Shift で追加/解除）。ダブルクリックで面と境界（グループなら中を編集）、トリプルクリックでつながった全体。${this.app.mouse.leftDragOrbit ? '右ドラッグで範囲選択・左ドラッグで視点を回す' : 'ドラッグで範囲選択'}。Ctrl+G でグループ化`;
   }
 
   reset(): void {
@@ -52,18 +52,7 @@ export class SelectTool extends Tool {
     }
     if (this.down && e.buttons & 1) {
       const p = this.app.viewport.toCanvas(e.clientX, e.clientY);
-      const d = this.down;
-      if (p.distanceTo(d) > 4) {
-        const crossing = p.x < d.x;
-        Object.assign(this.box.style, {
-          display: 'block',
-          left: `${Math.min(p.x, d.x)}px`,
-          top: `${Math.min(p.y, d.y)}px`,
-          width: `${Math.abs(p.x - d.x)}px`,
-          height: `${Math.abs(p.y - d.y)}px`,
-          borderStyle: crossing ? 'dashed' : 'solid',
-        });
-      }
+      if (p.distanceTo(this.down) > 4) this.showBox(this.down, p);
       return;
     }
     const inf = this.app.inference.infer(e.clientX, e.clientY);
@@ -177,6 +166,28 @@ export class SelectTool extends Tool {
     if (e.shiftKey && clicks === 1) app.selection.toggle(edges, faces);
     else if (e.shiftKey || e.ctrlKey) app.selection.add(edges, faces);
     else app.selection.set(edges, faces);
+  }
+
+  /** 範囲選択の四角を表示する（キャンバス座標。左→右は実線＝すっぽり入った物、右→左は破線＝かかった物も） */
+  showBox(d: Vector2, p: Vector2): void {
+    Object.assign(this.box.style, {
+      display: 'block',
+      left: `${Math.min(p.x, d.x)}px`,
+      top: `${Math.min(p.y, d.y)}px`,
+      width: `${Math.abs(p.x - d.x)}px`,
+      height: `${Math.abs(p.y - d.y)}px`,
+      borderStyle: p.x < d.x ? 'dashed' : 'solid',
+    });
+  }
+
+  hideBox(): void {
+    this.box.style.display = 'none';
+  }
+
+  /** どのツールからでも使う範囲選択（右ドラッグ） */
+  selectInBox(a: Vector2, b: Vector2, add: boolean): void {
+    this.hideBox();
+    this.boxSelect(a, b, add);
   }
 
   private boxSelect(a: Vector2, b: Vector2, add: boolean): void {

@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from 'three';
+import { Box3, Vector2, Vector3 } from 'three';
 import { ARViewer } from './ar/ARViewer';
 import { History } from './core/History';
 import { Model } from './core/Model';
@@ -176,35 +176,47 @@ export class App {
   setMouseSettings(m: Partial<MouseSettings>): void {
     this.mouse = { ...this.mouse, ...m };
     writeMouseSettings(this.mouse);
-    this.viewport.setMiddlePan(this.mouse.middlePan);
+    this.viewport.setLeftDragOrbit(this.mouse.leftDragOrbit);
+    this.ui.setHint(this.tool.hint());
   }
 
   private bindInput(): void {
     const canvas = this.viewport.renderer.domElement;
     let pendingMove: PointerEvent | null = null;
-    this.viewport.setMiddlePan(this.mouse.middlePan);
-    // 「左ドラッグで回す」: 左ボタンを押した時点ではツールに渡さず、動かさずに離したらクリックとして渡す。
-    // 5px 以上動かしたら視点の回転。Shift を押しながらなら、これまでどおりツールの左ドラッグ（範囲選択など）。
+    this.viewport.setLeftDragOrbit(this.mouse.leftDragOrbit);
+    // 「左ドラッグで回す」設定（オンのとき）:
+    //  左: 押した時点ではツールに渡さず、動かさずに離したらクリックとして渡す。5px 以上動かしたら視点の回転
+    //      （Shift を押しながらなら、これまでどおりツールの左ドラッグ）
+    //  右: ドラッグで範囲選択（どのツールからでも）。動かさずに離したら、これまでどおりメニュー
+    //  中（ホイール押し込み）: パン
     let leftWait: { down: PointerEvent; x: number; y: number } | null = null;
     let leftOrbiting = false;
     let cursorBefore = '';
-    const deferLeft = (e: PointerEvent) =>
-      this.mouse.leftDragOrbit &&
-      e.pointerType === 'mouse' &&
-      e.button === 0 &&
-      !e.shiftKey &&
-      this.viewport.navMode === 'default' &&
-      !['walk', 'orbit', 'pan'].includes(this.tool.def.id);
+    let rightBox: { start: Vector2; moved: boolean } | null = null;
+    const altMouse = (e: PointerEvent) => this.mouse.leftDragOrbit && e.pointerType === 'mouse' && this.viewport.navMode === 'default' && !['walk', 'orbit', 'pan'].includes(this.tool.def.id);
+    const selectTool = () => this.tools.get('select') as SelectTool;
     canvas.addEventListener('pointerdown', (e) => {
       canvas.focus();
+      if (e.button === 2 && altMouse(e)) {
+        rightBox = { start: this.viewport.toCanvas(e.clientX, e.clientY), moved: false };
+        return;
+      }
       if (e.button !== 0) return;
-      if (deferLeft(e)) {
+      if (altMouse(e) && !e.shiftKey) {
         leftWait = { down: e, x: e.clientX, y: e.clientY };
         return;
       }
       this.tool.onPointerDown(e);
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (rightBox && e.buttons & 2) {
+        const p = this.viewport.toCanvas(e.clientX, e.clientY);
+        if (rightBox.moved || p.distanceTo(rightBox.start) > 4) {
+          rightBox.moved = true;
+          selectTool().showBox(rightBox.start, p);
+        }
+        return;
+      }
       if (leftWait && e.buttons & 1 && Math.hypot(e.clientX - leftWait.x, e.clientY - leftWait.y) > 5) {
         this.viewport.startOrbitAt(leftWait.x, leftWait.y);
         leftWait = null;
@@ -223,6 +235,12 @@ export class App {
       pendingMove = e;
     });
     canvas.addEventListener('pointerup', (e) => {
+      if (e.button === 2 && rightBox) {
+        const r = rightBox;
+        rightBox = null;
+        if (r.moved) selectTool().selectInBox(r.start, this.viewport.toCanvas(e.clientX, e.clientY), e.shiftKey || e.ctrlKey);
+        return;
+      }
       if (e.button === 0 && leftOrbiting) {
         leftOrbiting = false;
         canvas.style.cursor = cursorBefore;

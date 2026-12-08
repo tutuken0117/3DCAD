@@ -104,11 +104,11 @@ export class Viewport {
    */
   /** 今のマウス・指の割り当て（default 以外は、左ドラッグ・1 本指が視点操作） */
   navMode: 'default' | 'orbit' | 'pan' = 'default';
-  /** 中ボタンドラッグをパンにする（Shift+中ボタンで回転）。初期は回転 */
-  middlePan = false;
+  /** 左ドラッグで回す設定: 中ボタンはパン、右ボタンは視点操作に使わない（範囲選択に使う）。初期はオフ */
+  leftDragOrbit = false;
 
-  setMiddlePan(on: boolean): void {
-    this.middlePan = on;
+  setLeftDragOrbit(on: boolean): void {
+    this.leftDragOrbit = on;
     this.setNavigationMode(this.navMode);
   }
 
@@ -123,7 +123,8 @@ export class Viewport {
   setNavigationMode(mode: 'default' | 'orbit' | 'pan'): void {
     this.navMode = mode;
     const left = mode === 'orbit' ? MOUSE.ROTATE : mode === 'pan' ? MOUSE.PAN : (null as unknown as MOUSE);
-    this.controls.mouseButtons = { LEFT: left, MIDDLE: this.middlePan ? MOUSE.PAN : MOUSE.ROTATE, RIGHT: MOUSE.PAN };
+    const alt = this.leftDragOrbit && mode === 'default';
+    this.controls.mouseButtons = { LEFT: left, MIDDLE: alt ? MOUSE.PAN : MOUSE.ROTATE, RIGHT: alt ? (null as unknown as MOUSE) : MOUSE.PAN };
     // タッチ: 1 本指はツール操作（オービット/パンツールのときは視点操作）、2 本指でズーム・パン
     const one = mode === 'orbit' ? TOUCH.ROTATE : mode === 'pan' ? TOUCH.PAN : (null as unknown as TOUCH);
     this.controls.touches = { ONE: one, TWO: TOUCH.DOLLY_PAN };
