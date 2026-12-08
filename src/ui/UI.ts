@@ -193,6 +193,9 @@ export class UI {
             <button data-style="layer">面: レイヤーの色</button>
             <button data-style="xray">面: 透過（X 線）</button>
             <button data-style="wireframe">面: 非表示（ワイヤー）</button>
+            <hr>
+            <button data-act="mouse-left-orbit" class="mouse-opt" title="左ドラッグで視点を回します。クリックはこれまでどおり。範囲選択などは Shift+左ドラッグ">左ドラッグで視点を回す</button>
+            <button data-act="mouse-middle-pan" class="mouse-opt" title="ホイールを押し込んだままのドラッグでパン（平行移動）。Shift+中ボタンで回す">ホイール押し込みでパン</button>
           </div>
         </div>
         <button data-act="zoom" class="icon" title="全体表示 (Shift+Z)">${ICONS.zoom}</button>
@@ -334,6 +337,20 @@ export class UI {
       if (act === 'restore') void app.restoreAutosave();
       if (act === 'save') void app.saveProject();
       if (act === 'save-as') void app.saveProject(true);
+      if (act === 'mouse-left-orbit' || act === 'mouse-middle-pan') {
+        if (act === 'mouse-left-orbit') app.setMouseSettings({ leftDragOrbit: !app.mouse.leftDragOrbit });
+        else app.setMouseSettings({ middlePan: !app.mouse.middlePan });
+        this.refreshMouse();
+        this.toast(
+          act === 'mouse-left-orbit'
+            ? app.mouse.leftDragOrbit
+              ? '左ドラッグで視点を回します（クリックはこれまでどおり。範囲選択は Shift+左ドラッグ）'
+              : '左ドラッグはツールの操作に戻しました'
+            : app.mouse.middlePan
+              ? 'ホイールを押し込んでドラッグでパン、Shift+押し込みで回します'
+              : 'ホイールを押し込んでドラッグで回す（これまでどおり）に戻しました',
+        );
+      }
       if (act === 'save-mode-ask' || act === 'save-mode-download') {
         writeSaveMode(act === 'save-mode-ask' ? 'ask' : 'download');
         this.refreshSaveMode();
@@ -373,6 +390,7 @@ export class UI {
     });
     this.undoBtn = header.querySelector('[data-act=undo]')!;
     this.refreshSaveMode();
+    this.refreshMouse();
     // ブラウザの全画面を Esc で抜けたら、モデルだけの表示も終える
     document.addEventListener('fullscreenchange', () => {
       if (!document.fullscreenElement && this.root.classList.contains('model-only')) this.setModelOnly(false);
@@ -652,6 +670,16 @@ export class UI {
       if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
     }
     app.viewport.refreshSize();
+  }
+
+  /** マウスの割り当ての選択状態（メニューの ✓） */
+  refreshMouse(): void {
+    const m = this.app.mouse;
+    this.root.querySelectorAll<HTMLButtonElement>('.mouse-opt').forEach((b) => {
+      const on = b.dataset.act === 'mouse-left-orbit' ? m.leftDragOrbit : m.middlePan;
+      b.classList.toggle('checked', on);
+      b.textContent = `${on ? '✓ ' : '　 '}${b.textContent!.replace(/^(✓ |　 )/, '')}`;
+    });
   }
 
   /** 保存のしかたの選択状態（メニューの ✓） */
@@ -1707,6 +1735,8 @@ export class UI {
         <tr><td>中ボタンドラッグ</td><td>視点の回転</td></tr>
         <tr><td>Shift+中 / 右ドラッグ</td><td>パン（平行移動）</td></tr>
         <tr><td>ホイール</td><td>ズーム（カーソル位置へ）</td></tr>
+        <tr><td>表示 ▾ →「左ドラッグで視点を回す」</td><td>オンにすると左ドラッグで回転（クリックはツールの操作のまま。範囲選択などは Shift+左ドラッグ）</td></tr>
+        <tr><td>表示 ▾ →「ホイール押し込みでパン」</td><td>オンにすると中ボタンドラッグでパン、Shift+中で回転</td></tr>
         <tr><td>Space</td><td>選択</td></tr>
         <tr><td>L / R / C</td><td>線 / 長方形 / 円</td></tr>
         <tr><td>P</td><td>プッシュ/プル</td></tr>

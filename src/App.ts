@@ -10,7 +10,7 @@ import { parseJww } from './io/jww';
 import { WalkTool } from './tools/WalkTool';
 import { FurnitureTool } from './tools/FurnitureTool';
 import { loadMaterialSettings, materialSettings, onMaterialsChange } from './core/materials';
-import { readMaterialDefaults } from './io/userSettings';
+import { readMaterialDefaults, readMouseSettings, writeMouseSettings, type MouseSettings } from './io/userSettings';
 import type { Drawing2D } from './io/drawing2d';
 import { extrudeLayer, importDrawing } from './io/drawingImport';
 import { exportDXF, exportGLB, exportOBJ, exportUSDZ } from './io/export';
@@ -169,14 +169,49 @@ export class App {
     this.setTool('sheet-adjust');
   }
 
+  /** マウスの割り当て（端末ごとの設定） */
+  mouse: MouseSettings = readMouseSettings();
+
+  setMouseSettings(m: Partial<MouseSettings>): void {
+    this.mouse = { ...this.mouse, ...m };
+    writeMouseSettings(this.mouse);
+    this.viewport.setMiddlePan(this.mouse.middlePan);
+  }
+
   private bindInput(): void {
     const canvas = this.viewport.renderer.domElement;
     let pendingMove: PointerEvent | null = null;
+    this.viewport.setMiddlePan(this.mouse.middlePan);
+    // 「左ドラッグで回す」: 左ボタンを押した時点ではツールに渡さず、動かさずに離したらクリックとして渡す。
+    // 5px 以上動かしたら視点の回転。Shift を押しながらなら、これまでどおりツールの左ドラッグ（範囲選択など）。
+    let leftWait: { down: PointerEvent; x: number; y: number } | null = null;
+    let leftOrbiting = false;
+    let cursorBefore = '';
+    const deferLeft = (e: PointerEvent) =>
+      this.mouse.leftDragOrbit &&
+      e.pointerType === 'mouse' &&
+      e.button === 0 &&
+      !e.shiftKey &&
+      this.viewport.navMode === 'default' &&
+      !['walk', 'orbit', 'pan'].includes(this.tool.def.id);
     canvas.addEventListener('pointerdown', (e) => {
       canvas.focus();
-      if (e.button === 0) this.tool.onPointerDown(e);
+      if (e.button !== 0) return;
+      if (deferLeft(e)) {
+        leftWait = { down: e, x: e.clientX, y: e.clientY };
+        return;
+      }
+      this.tool.onPointerDown(e);
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (leftWait && e.buttons & 1 && Math.hypot(e.clientX - leftWait.x, e.clientY - leftWait.y) > 5) {
+        this.viewport.startOrbitAt(leftWait.x, leftWait.y);
+        leftWait = null;
+        leftOrbiting = true;
+        cursorBefore = canvas.style.cursor;
+        canvas.style.cursor = 'grabbing';
+      }
+      if (leftOrbiting) return;
       if (!pendingMove) {
         requestAnimationFrame(() => {
           const ev = pendingMove;
@@ -186,7 +221,19 @@ export class App {
       }
       pendingMove = e;
     });
-    canvas.addEventListener('pointerup', (e) => this.tool.onPointerUp(e));
+    canvas.addEventListener('pointerup', (e) => {
+      if (e.button === 0 && leftOrbiting) {
+        leftOrbiting = false;
+        canvas.style.cursor = cursorBefore;
+        return;
+      }
+      if (e.button === 0 && leftWait) {
+        const d = leftWait.down;
+        leftWait = null;
+        this.tool.onPointerDown(d);
+      }
+      this.tool.onPointerUp(e);
+    });
     canvas.addEventListener('dblclick', (e) => this.tool.onDoubleClick(e));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerleave', () => this.overlay.showInference(null));

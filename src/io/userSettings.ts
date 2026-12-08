@@ -34,3 +34,16 @@ export const writeMaterialDefaults = (s: MaterialSettings | undefined) => write(
 export type SaveMode = 'ask' | 'download';
 export const readSaveMode = () => read<SaveMode>(KEY_SAVE_MODE);
 export const writeSaveMode = (m: SaveMode) => write(KEY_SAVE_MODE, m);
+
+/**
+ * マウスの割り当て（どちらも初期はオフ＝これまでどおり）
+ * - leftDragOrbit: 左ドラッグで視点を回す（クリックはツールの操作のまま。範囲選択などの左ドラッグは Shift+左ドラッグ）
+ * - middlePan: 中ボタン（ホイールを押し込む）ドラッグでパン（Shift+中ボタンで回転）
+ */
+export interface MouseSettings {
+  leftDragOrbit: boolean;
+  middlePan: boolean;
+}
+const KEY_MOUSE = '3dcad.mouse';
+export const readMouseSettings = (): MouseSettings => ({ leftDragOrbit: false, middlePan: false, ...(read<Partial<MouseSettings>>(KEY_MOUSE) ?? {}) });
+export const writeMouseSettings = (m: MouseSettings) => write(KEY_MOUSE, m);
