@@ -6,9 +6,9 @@ import type { AxisOrder } from '../view/PointCloudManager';
 import type { RenderSettings } from '../view/Presentation';
 import type { SceneData } from '../view/Scenes';
 
-export const PROJECT_EXT = '.3dcad.json';
+export const PROJECT_EXT = '.3dcad';
 
-/** プロジェクトファイル（.3dcad.json）の中身 */
+/** プロジェクトファイル（.3dcad、旧 .3dcad.json）の中身 */
 export interface ProjectFile {
   app: '3DCAD';
   version: 1;
