@@ -322,6 +322,11 @@ export class Presentation {
     vp.requestRender();
   }
 
+  /** プレゼン表示の地面（芝生など）の高さ。地面を出していないときは null */
+  groundHeight(): number | null {
+    return this.active && this.ground.visible ? this.ground.position.y : null;
+  }
+
   private lamps = new Group();
 
   /**
@@ -341,7 +346,7 @@ export class Presentation {
     for (const f of model.faces.values()) {
       if (!model.isLayerVisible(f.layer)) continue;
       const def = materialOf(f.color);
-      if (!def?.emissive) continue;
+      if (!def?.emissive || def.noLamp) continue;
       const pts = model.facePoints(f);
       const area = model.faceArea(f);
       if (area <= 0) continue;

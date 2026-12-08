@@ -1,8 +1,8 @@
 {
-  "name": "3DCAD — 発注図面から 3D・プレゼン・AR",
+  "name": "3DCAD",
   "short_name": "3DCAD",
   "description": "2D 図面（DXF・JWW・SXF・PDF）から 3D をつくり、プレゼン資料・AR にするソフト",
-  "id": "./",
+  "id": "/3DCAD/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -21,16 +21,21 @@
     {
       "action": "./",
       "accept": {
-        "application/x-3dcad": [".3dcad"],
+        "application/x-3dcad": [".3dcad"]
+      },
+      "icons": [
+        { "src": "icons/file-3dcad-256.png", "sizes": "256x256", "type": "image/png" },
+        { "src": "icons/file-3dcad-48.png", "sizes": "48x48", "type": "image/png" },
+        { "src": "icons/file-3dcad.svg", "sizes": "any", "type": "image/svg+xml" }
+      ]
+    },
+    {
+      "action": "./",
+      "accept": {
         "application/x-jww": [".jww"],
         "application/dxf": [".dxf"],
         "application/x-sfc": [".sfc"]
-      },
-      "icons": [
-        { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
-      ],
-      "launch_type": "single-client"
+      }
     }
   ],
   "shortcuts": [
