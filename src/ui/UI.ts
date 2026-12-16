@@ -1467,7 +1467,7 @@ export class UI {
       </div>
 
       <h3><span class="step-no">2</span>視点を決める</h3>
-      <div class="row wrap"><button data-auto class="primary" title="鳥瞰・人の目線・真上の 4 つの視点を一覧に追加して、そのままスライドショーで見せます">おすすめの視点でスライドショー</button><button data-add>今の視点を追加</button></div>
+      <div class="row wrap"><button data-auto class="primary" title="鳥瞰・人の目線・真上の 4 つの視点を一覧に追加して、そのままスライドショーで見せます">おすすめの視点でスライドショー</button><button data-add>今の視点を追加</button><button data-slideshow title="一覧の視点を順に全画面で見せます（自動で進みます）">スライドショー</button></div>
       <div class="row wrap"><button data-walk class="${app.tool.def.id === 'walk' ? 'primary' : ''}">${app.tool.def.id === 'walk' ? '立ち位置モードを終わる' : '立ち位置を選ぶ（中に入って見る）'}</button></div>
       <div class="row wrap"><button data-open-furniture>家具・設備を置く…</button></div>
       <p class="muted small">「立ち位置を選ぶ」→ 床をクリックするとそこに立ち、ドラッグでその場から見回せます（外に出ません）。ホイールや ↑↓ で歩き、気に入ったら「今の視点を追加」。</p>
@@ -1505,8 +1505,7 @@ export class UI {
         <button data-exp-pdf>PDF</button>
         <button data-exp-zip>全視点の画像（ZIP）</button>
         <button data-exp-png>今の画面を画像に</button>
-        <button data-exp-video>動画（視点をめぐる）</button>
-        <button data-slideshow>スライドショー</button>
+        <button data-exp-video title="視点を順にめぐる動画を作ってファイルに保存します">動画ファイルに書き出す（視点をめぐる）</button>
       </div>
       <p class="muted small">視点が 1 つも無いときは、おすすめの視点を自動で作ってから書き出します。プロジェクト名（ファイル名）は「保存」時の名前です: <b>${esc(app.projectName)}</b></p>
       <div class="row"><button data-exit>編集に戻る</button></div>`;
@@ -1554,7 +1553,7 @@ export class UI {
       const added = app.autoScenes({ thumbnails: false, quiet: true });
       if (!added.length) return;
       this.startSlideshow(app.scenes.items.indexOf(added[0]));
-      this.toast(`おすすめの視点を ${added.length} つ追加して、スライドショーを始めました（→ で次へ・Esc で終了）`, 4000);
+      this.toast(`おすすめの視点を ${added.length} つ追加して、スライドショーを始めました（5 秒ごとに次へ・Esc で終了）`, 4000);
     });
     $('[data-add]')!.addEventListener('click', () => app.addCurrentScene());
     if (this.scrollToNewScene) {
@@ -1630,7 +1629,8 @@ export class UI {
       <div class="slide-controls">
         <button data-prev title="前へ（←）">◀</button>
         <span data-count></span>
-        <button data-next title="次へ（→・スペース）">▶</button>
+        <button data-next title="次へ（→）">▶</button>
+        <button data-play title="自動で進む／止める（スペース）">⏸</button>
         <button data-end title="終了（Esc）">終了</button>
       </div>`;
     this.viewportEl.appendChild(overlay);
@@ -1641,8 +1641,28 @@ export class UI {
       overlay.querySelector('.slide-caption')!.textContent = scenes[i].name;
       overlay.querySelector('[data-count]')!.textContent = `${i + 1} / ${scenes.length}`;
       void app.scenes.goTo(scenes[i], animate, 1600);
+      restartTimer();
     };
+    // 自動で進む（5 秒ごと・最後まで行ったら最初に戻る）
+    const INTERVAL = 5000;
+    let playing = true;
+    let timer: number | undefined;
+    const restartTimer = () => {
+      clearTimeout(timer);
+      if (playing) timer = window.setTimeout(() => show(i + 1), INTERVAL);
+    };
+    const setPlaying = (p: boolean) => {
+      playing = p;
+      const b = overlay.querySelector<HTMLButtonElement>('[data-play]')!;
+      b.textContent = p ? '⏸' : '▶︎ 再生';
+      restartTimer();
+    };
+    let ended = false;
     const end = () => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      document.removeEventListener('fullscreenchange', onFs);
       overlay.remove();
       this.root.classList.remove('slideshow');
       window.removeEventListener('keydown', onKey, true);
@@ -1655,7 +1675,8 @@ export class UI {
       }, 50);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (['ArrowRight', ' ', 'PageDown', 'Enter'].includes(e.key)) show(i + 1);
+      if (e.key === ' ') setPlaying(!playing);
+      else if (['ArrowRight', 'PageDown', 'Enter'].includes(e.key)) show(i + 1);
       else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) show(i - 1);
       else if (e.key === 'Escape') end();
       else return;
@@ -1666,6 +1687,14 @@ export class UI {
     overlay.querySelector('[data-next]')!.addEventListener('click', () => show(i + 1));
     overlay.querySelector('[data-prev]')!.addEventListener('click', () => show(i - 1));
     overlay.querySelector('[data-end]')!.addEventListener('click', end);
+    overlay.querySelector('[data-play]')!.addEventListener('click', () => setPlaying(!playing));
+    // Esc はブラウザが全画面を先に解いてしまい、キーが届かないことがある。全画面が解けたらスライドショーも終える
+    let wasFs = false;
+    const onFs = () => {
+      if (document.fullscreenElement) wasFs = true;
+      else if (wasFs) end();
+    };
+    document.addEventListener('fullscreenchange', onFs);
     void this.root.requestFullscreen?.().catch(() => undefined).finally(() => app.viewport.refreshSize());
     show(Math.max(0, start), false);
   }
@@ -1749,7 +1778,7 @@ export class UI {
       <ol class="steps">
         <li>右上の「プレゼン資料を作る」を押す</li>
         <li><b>見た目を選ぶ</b>: リアル（材料と太陽の光・影）／白模型／スケッチ。リアルは「壁・屋根・窓に材料を付ける」で自動で仕上げ</li>
-        <li><b>視点を決める</b>: 「おすすめの視点でスライドショー」で鳥瞰・人の目線・真上の視点がそろい、そのままスライドショーが始まる。好きな角度は「今の視点を追加」</li>
+        <li><b>視点を決める</b>: 「おすすめの視点でスライドショー」で鳥瞰・人の目線・真上の視点がそろい、そのままスライドショー（5 秒ごとに自動で次へ）が始まる。好きな角度は「今の視点を追加」</li>
         <li><b>書き出す</b>: PowerPoint・PDF・画像（ZIP）・動画、または「スライドショー」でそのまま会議で説明</li>
       </ol>
       <p class="muted">日時を変えると、その日・その時刻の太陽の位置で影が付きます（モデルの位置の緯度経度で計算。日影の検討にも）。</p>
