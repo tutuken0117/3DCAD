@@ -1467,7 +1467,7 @@ export class UI {
       </div>
 
       <h3><span class="step-no">2</span>視点を決める</h3>
-      <div class="row wrap"><button data-auto class="primary">おすすめの視点を自動で作る</button><button data-add>今の視点を追加</button></div>
+      <div class="row wrap"><button data-auto class="primary" title="鳥瞰・人の目線・真上の 4 つの視点を一覧に追加して、そのままスライドショーで見せます">おすすめの視点でスライドショー</button><button data-add>今の視点を追加</button></div>
       <div class="row wrap"><button data-walk class="${app.tool.def.id === 'walk' ? 'primary' : ''}">${app.tool.def.id === 'walk' ? '立ち位置モードを終わる' : '立ち位置を選ぶ（中に入って見る）'}</button></div>
       <div class="row wrap"><button data-open-furniture>家具・設備を置く…</button></div>
       <p class="muted small">「立ち位置を選ぶ」→ 床をクリックするとそこに立ち、ドラッグでその場から見回せます（外に出ません）。ホイールや ↑↓ で歩き、気に入ったら「今の視点を追加」。</p>
@@ -1549,7 +1549,13 @@ export class UI {
     body.querySelectorAll<HTMLInputElement>('[data-opt]').forEach((c) =>
       c.addEventListener('change', () => app.updateRender({ [c.dataset.opt!]: c.checked } as Partial<RenderSettings>)),
     );
-    $('[data-auto]')!.addEventListener('click', () => app.autoScenes());
+    $('[data-auto]')!.addEventListener('click', () => {
+      // おすすめの視点を一覧に足して、そのままスライドショー（足した最初の視点から）
+      const added = app.autoScenes({ thumbnails: false, quiet: true });
+      if (!added.length) return;
+      this.startSlideshow(app.scenes.items.indexOf(added[0]));
+      this.toast(`おすすめの視点を ${added.length} つ追加して、スライドショーを始めました（→ で次へ・Esc で終了）`, 4000);
+    });
     $('[data-add]')!.addEventListener('click', () => app.addCurrentScene());
     if (this.scrollToNewScene) {
       this.scrollToNewScene = false;
@@ -1612,7 +1618,7 @@ export class UI {
   exportTransparent = false;
 
   /** スライドショー: 全画面で視点を順に見せる（会議でそのまま説明できる） */
-  startSlideshow(): void {
+  startSlideshow(start = 0): void {
     const app = this.app;
     if (!app.scenes.items.length) app.autoScenes();
     const scenes = app.scenes.items;
@@ -1641,7 +1647,12 @@ export class UI {
       this.root.classList.remove('slideshow');
       window.removeEventListener('keydown', onKey, true);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-      setTimeout(() => app.viewport.refreshSize(), 50);
+      setTimeout(() => {
+        app.viewport.refreshSize();
+        // スライドショー中に描かなかった一覧の小さな画像を描く
+        const missing = app.scenes.items.filter((x) => !x.thumbnail);
+        if (missing.length) void app.makeThumbnails(missing);
+      }, 50);
     };
     const onKey = (e: KeyboardEvent) => {
       if (['ArrowRight', ' ', 'PageDown', 'Enter'].includes(e.key)) show(i + 1);
@@ -1656,7 +1667,7 @@ export class UI {
     overlay.querySelector('[data-prev]')!.addEventListener('click', () => show(i - 1));
     overlay.querySelector('[data-end]')!.addEventListener('click', end);
     void this.root.requestFullscreen?.().catch(() => undefined).finally(() => app.viewport.refreshSize());
-    show(0, false);
+    show(Math.max(0, start), false);
   }
 
   private furnitureCat: FurnitureCategory = '事務所';
@@ -1738,7 +1749,7 @@ export class UI {
       <ol class="steps">
         <li>右上の「プレゼン資料を作る」を押す</li>
         <li><b>見た目を選ぶ</b>: リアル（材料と太陽の光・影）／白模型／スケッチ。リアルは「壁・屋根・窓に材料を付ける」で自動で仕上げ</li>
-        <li><b>視点を決める</b>: 「おすすめの視点を自動で作る」で鳥瞰・人の目線・真上がそろう。好きな角度は「今の視点を追加」</li>
+        <li><b>視点を決める</b>: 「おすすめの視点でスライドショー」で鳥瞰・人の目線・真上の視点がそろい、そのままスライドショーが始まる。好きな角度は「今の視点を追加」</li>
         <li><b>書き出す</b>: PowerPoint・PDF・画像（ZIP）・動画、または「スライドショー」でそのまま会議で説明</li>
       </ol>
       <p class="muted">日時を変えると、その日・その時刻の太陽の位置で影が付きます（モデルの位置の緯度経度で計算。日影の検討にも）。</p>

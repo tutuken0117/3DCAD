@@ -430,14 +430,18 @@ export class App {
     this.ui.toast(n ? `${n} 面に材料を付けました（${preset.name}）` : '材料を付ける面がありません');
   }
 
-  /** おすすめの視点を追加 */
-  autoScenes(): void {
+  /** おすすめの視点を追加する。thumbnails: false のときは一覧の小さな画像を後で描く（スライドショーとカメラを取り合わないように） */
+  autoScenes(opts: { thumbnails?: boolean; quiet?: boolean } = {}): SceneView[] {
     const views = recommendedViews(this.model.boundingBox(), this.viewport.perspCamera.fov);
-    if (!views.length) return this.ui.toast('モデルがありません');
+    if (!views.length) {
+      this.ui.toast('モデルがありません');
+      return [];
+    }
     const added = views.map((v) => this.scenes.add(v));
     this.ui.markNewScenes(added.map((s) => s.id));
-    this.ui.toast(`おすすめの視点を ${added.length} つ追加しました（一覧のいちばん下）`);
-    void this.makeThumbnails(added);
+    if (!opts.quiet) this.ui.toast(`おすすめの視点を ${added.length} つ追加しました（一覧のいちばん下）`);
+    if (opts.thumbnails !== false) void this.makeThumbnails(added);
+    return added;
   }
 
   addCurrentScene(): void {
