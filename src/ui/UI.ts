@@ -91,6 +91,9 @@ export class UI {
   private panelBodies = new Map<PanelId, HTMLDivElement>();
   private tabButtons = new Map<PanelId, HTMLButtonElement>();
   private currentPanel: PanelId = 'entity';
+  /** 追加したばかりの視点（一覧で少しのあいだ目立たせる） */
+  private newScenes = new Set<string>();
+  private scrollToNewScene = false;
   private toastEl!: HTMLDivElement;
   private toastTimer: number | undefined;
   private modalOpen = 0;
@@ -709,6 +712,18 @@ export class UI {
   setInstallable(on: boolean): void {
     const b = this.root.querySelector<HTMLButtonElement>('[data-act=install]');
     if (b) b.hidden = !on || isStandalone();
+  }
+
+  /** 追加した視点を一覧で見せる: その場所までスクロールし、少しのあいだ色を付ける */
+  markNewScenes(ids: (string | number)[]): void {
+    const keys = ids.map(String);
+    for (const k of keys) this.newScenes.add(k);
+    this.scrollToNewScene = true;
+    this.refreshPanel(['present']);
+    window.setTimeout(() => {
+      for (const k of keys) this.newScenes.delete(k);
+      this.refreshPanel(['present']);
+    }, 2500);
   }
 
   toast(msg: string, ms = 3000): void {
@@ -1460,7 +1475,7 @@ export class UI {
       <div class="scene-list">
         ${app.scenes.items
           .map(
-            (sc, i) => `<div class="scene-item" data-id="${sc.id}">
+            (sc, i) => `<div class="scene-item${this.newScenes.has(String(sc.id)) ? ' scene-new' : ''}" data-id="${sc.id}">
               <button class="scene-thumb" data-go title="この視点を見る">${sc.thumbnail ? `<img src="${sc.thumbnail}" alt="">` : '<span>▶</span>'}</button>
               <div class="scene-meta">
                 <input data-name value="${esc(sc.name)}" aria-label="シーン名">
@@ -1536,6 +1551,10 @@ export class UI {
     );
     $('[data-auto]')!.addEventListener('click', () => app.autoScenes());
     $('[data-add]')!.addEventListener('click', () => app.addCurrentScene());
+    if (this.scrollToNewScene) {
+      this.scrollToNewScene = false;
+      body.querySelector('.scene-new')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
     body.querySelectorAll<HTMLDivElement>('.scene-item').forEach((row) => {
       const sc = app.scenes.items.find((x) => x.id === Number(row.dataset.id))!;
       row.querySelector('[data-go]')!.addEventListener('click', () => void app.scenes.goTo(sc));

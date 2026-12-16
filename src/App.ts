@@ -435,11 +435,15 @@ export class App {
     const views = recommendedViews(this.model.boundingBox(), this.viewport.perspCamera.fov);
     if (!views.length) return this.ui.toast('モデルがありません');
     const added = views.map((v) => this.scenes.add(v));
+    this.ui.markNewScenes(added.map((s) => s.id));
+    this.ui.toast(`おすすめの視点を ${added.length} つ追加しました（一覧のいちばん下）`);
     void this.makeThumbnails(added);
   }
 
   addCurrentScene(): void {
     const s = this.scenes.addCurrent();
+    this.ui.markNewScenes([s.id]);
+    this.ui.toast(`視点「${s.name}」を追加しました（一覧のいちばん下）`);
     void this.makeThumbnails([s]);
   }
 
