@@ -59,10 +59,20 @@ export interface RenderSettings {
   interiorLights?: boolean;
 }
 
+function smoothstep(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+/** 今日の月日（日付はいつも開いた日にする） */
+export function todayMonthDay(): { month: number; day: number } {
+  const t = new Date();
+  return { month: t.getMonth() + 1, day: t.getDate() };
+}
+
 export const DEFAULT_SETTINGS: RenderSettings = {
   style: 'real',
-  month: 5,
-  day: 15,
+  ...todayMonthDay(),
   hour: 14,
   shadows: true,
   ground: 'grass',
@@ -272,17 +282,27 @@ export class Presentation {
     this.ground.castShadow = false;
 
     // 光の強さ・色
+    // 昼の明るさ（0 = 夜、1 = 昼）。日の出・日の入りの前後（太陽の高さ -6°〜+8°）でなめらかに変える
+    const daylight = smoothstep(-6, 8, pos.altitude);
+    const sunUp = smoothstep(-1, 6, pos.altitude);
     if (s.style === 'real') {
       r.toneMapping = ACESFilmicToneMapping;
       r.toneMappingExposure = 1.0;
-      sun.intensity = 3.2;
-      sun.color.set('#fff3e0');
-      hemi.intensity = 1.1;
-      hemi.color.set('#d6e6ff');
-      hemi.groundColor.set('#8a8579');
-      amb.intensity = 0.1;
-      fill.intensity = 0.2;
-      vp.scene.background = this.sky;
+      sun.intensity = 3.2 * sunUp;
+      // 低い太陽は夕焼けの色
+      sun.color.set('#ff9b52').lerp(new Color('#fff3e0'), smoothstep(0, 20, pos.altitude));
+      hemi.intensity = 0.12 + 0.98 * daylight;
+      hemi.color.set('#33415e').lerp(new Color('#d6e6ff'), daylight);
+      hemi.groundColor.set('#17191f').lerp(new Color('#8a8579'), daylight);
+      amb.intensity = 0.03 + 0.07 * daylight;
+      fill.intensity = 0.04 + 0.16 * daylight;
+      if (daylight > 0.97) vp.scene.background = this.sky;
+      else {
+        // 夕方は空が茜色に、日没後は濃い紺に
+        const sky = new Color('#0b1222').lerp(new Color('#9db4d3'), daylight);
+        const dusk = Math.max(0, 1 - Math.abs(daylight - 0.45) / 0.35);
+        vp.scene.background = sky.lerp(new Color('#e39b68'), 0.45 * dusk);
+      }
     } else if (s.style === 'white') {
       // 白い面が背景に溶け込まないよう、光は控えめ・背景は少し暗めに
       r.toneMapping = ACESFilmicToneMapping;
@@ -313,7 +333,7 @@ export class Presentation {
       pm.dispose();
     }
     vp.scene.environment = s.style === 'real' ? this.envMap : null;
-    vp.scene.environmentIntensity = 0.35;
+    vp.scene.environmentIntensity = s.style === 'real' ? 0.35 * (0.15 + 0.85 * daylight) : 0.35;
 
     this.updateInteriorLights(s.style === 'real' && s.interiorLights !== false);
     this.updateFatLines();

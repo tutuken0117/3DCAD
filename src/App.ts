@@ -40,7 +40,7 @@ import { Overlay } from './view/Overlay';
 import { PointCloudManager, type AxisOrder } from './view/PointCloudManager';
 import { SheetManager, sheetFromLegacyUnderlay, VIEW_LABEL, type Sheet, type SheetData, type SheetView } from './view/SheetManager';
 import { Viewport } from './view/Viewport';
-import { Presentation, type RenderSettings } from './view/Presentation';
+import { Presentation, todayMonthDay, type RenderSettings } from './view/Presentation';
 import { recommendedViews, SceneManager, type SceneView } from './view/Scenes';
 import { autoFinish } from './core/autoFinish';
 import { FINISH_PRESETS } from './core/materials';
@@ -637,7 +637,8 @@ export class App {
     this.model.load(p.model);
     await this.sheets.load([...(p.sheets ?? []), ...(p.underlays ?? []).map(sheetFromLegacyUnderlay)]);
     this.scenes.load(p.scenes ?? []);
-    if (p.render) this.presentation.settings = { ...this.presentation.settings, ...p.render };
+    // 日付はいつも開いた日にする（時刻や見た目はファイルのまま）
+    if (p.render) this.presentation.settings = { ...this.presentation.settings, ...p.render, ...todayMonthDay() };
     this.pointCloudRefs = p.pointClouds ?? [];
     this.history.reset();
     if (p.camera) {

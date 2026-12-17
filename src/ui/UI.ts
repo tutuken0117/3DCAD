@@ -91,6 +91,9 @@ export class UI {
   private panelBodies = new Map<PanelId, HTMLDivElement>();
   private tabButtons = new Map<PanelId, HTMLButtonElement>();
   private currentPanel: PanelId = 'entity';
+  private panelHandle: HTMLButtonElement | null = null;
+  /** 狭い画面（パネルは右から出す引き出し） */
+  private narrowMq = window.matchMedia('(max-width: 1180px)');
   /** 追加したばかりの視点（一覧で少しのあいだ目立たせる） */
   private newScenes = new Set<string>();
   private scrollToNewScene = false;
@@ -263,8 +266,14 @@ export class UI {
     side.appendChild(tabs);
     for (const b of this.panelBodies.values()) side.appendChild(b);
 
-    main.append(toolbar, this.viewportEl, side);
+    // パネルの端の ◀／▶（いつでもパネルを出す・しまう）
+    const handle = h('button', { class: 'panel-handle', title: 'パネルを出す／しまう', 'aria-label': 'パネルを出す／しまう' }) as HTMLButtonElement;
+    handle.addEventListener('click', () => this.togglePanel());
+    this.panelHandle = handle;
+    main.append(toolbar, this.viewportEl, side, handle);
     this.root.appendChild(main);
+    this.narrowMq.addEventListener('change', () => this.refreshPanelHandle());
+    this.refreshPanelHandle();
 
     const status = h('footer', { class: 'statusbar' });
     this.hintEl = h('div', { class: 'hint' });
@@ -318,7 +327,11 @@ export class UI {
     });
     document.addEventListener('click', () => header.querySelectorAll('.dropdown.open').forEach((x) => x.classList.remove('open')));
     // 3D 画面を触ったらパネル（ドロワー）を閉じる
-    this.viewportEl.addEventListener('pointerdown', () => this.root.classList.remove('panel-open'));
+    this.viewportEl.addEventListener('pointerdown', () => {
+      if (!this.root.classList.contains('panel-open')) return;
+      this.root.classList.remove('panel-open');
+      this.refreshPanelHandle();
+    });
 
     // メニューの動作
     header.addEventListener('click', (e) => {
@@ -329,7 +342,7 @@ export class UI {
       if (act === 'sample') void app.loadSample();
       if (act === 'sample-house') void app.loadHouseSample();
       if (act === 'sample-stadium') void app.openSampleModel('mazda-stadium');
-      if (act === 'panel') this.root.classList.toggle('panel-open');
+      if (act === 'panel') this.togglePanel();
       if (act === 'menu') {
         e.stopPropagation();
         header.classList.toggle('menu-open');
@@ -637,6 +650,7 @@ export class UI {
     const app = this.app;
     this.root.classList.toggle('model-only', on);
     this.root.classList.remove('panel-open');
+    this.refreshPanelHandle();
     if (on) {
       this.refreshViewBar();
       // 指 1 本で回せるように（立ち位置のときはそのまま）
@@ -648,6 +662,8 @@ export class UI {
       app.viewport.setNavigationMode(app.presentation.active && app.tool.def.id !== 'walk' ? 'orbit' : 'default');
       if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
       if (app.presentation.active) this.root.classList.add('panel-open');
+      this.root.classList.remove('panel-collapsed');
+      this.refreshPanelHandle();
       this.refreshViewBar();
     }
     app.viewport.refreshSize();
@@ -712,6 +728,32 @@ export class UI {
   setInstallable(on: boolean): void {
     const b = this.root.querySelector<HTMLButtonElement>('[data-act=install]');
     if (b) b.hidden = !on || isStandalone();
+  }
+
+  /** パネルが出ているか（広い画面はしまっていなければ出ている、狭い画面は開いたときだけ） */
+  panelShown(): boolean {
+    return this.narrowMq.matches ? this.root.classList.contains('panel-open') : !this.root.classList.contains('panel-collapsed');
+  }
+
+  /** パネルを出す／しまう（パネルの端の ◀▶ と ☰） */
+  togglePanel(show = !this.panelShown()): void {
+    // スライドショーやモデルだけ表示の名残があれば消す（パネルが隠れたままにならないように）
+    if (!this.viewportEl.querySelector('.slideshow-ui')) this.root.classList.remove('slideshow');
+    if (this.narrowMq.matches) this.root.classList.toggle('panel-open', show);
+    else this.root.classList.toggle('panel-collapsed', !show);
+    this.refreshPanelHandle();
+    // 広い画面はモデルの表示幅が変わる
+    this.app.viewport.refreshSize();
+    setTimeout(() => this.app.viewport.refreshSize(), 250);
+  }
+
+  refreshPanelHandle(): void {
+    const b = this.panelHandle;
+    if (!b) return;
+    const shown = this.panelShown();
+    this.root.classList.toggle('panel-shown', shown);
+    b.textContent = shown ? '▶' : '◀';
+    b.title = shown ? 'パネルをしまう' : 'パネルを出す';
   }
 
   /** 追加した視点を一覧で見せる: その場所までスクロールし、少しのあいだ色を付ける */
@@ -1390,6 +1432,8 @@ export class UI {
     if (on) {
       this.showPanel('present');
       this.root.classList.add('panel-open');
+      this.root.classList.remove('panel-collapsed');
+      this.refreshPanelHandle();
       this.setHint('左ドラッグで視点を回す・右ドラッグで移動・ホイールでズーム。右の「プレゼン」パネルで ① 見た目 → ② 視点 → ③ 書き出し');
     } else {
       this.app.tool.updateStatus();
@@ -1419,8 +1463,7 @@ export class UI {
       <div class="style-cards">
         ${styles
           .map(
-            ([id, s]) => `<button class="style-card ${st.style === id ? 'active' : ''}" data-style-pick="${id}">
-              <b>${s.name}</b><span>${s.desc}</span></button>`,
+            ([id, s]) => `<button class="style-card ${st.style === id ? 'active' : ''}" data-style-pick="${id}" title="${esc(s.desc)}"><b>${s.name}</b></button>`,
           )
           .join('')}
       </div>
@@ -1429,19 +1472,19 @@ export class UI {
           ? `<label class="form-row"><span>おまかせ仕上げ</span><select data-preset>
               ${FINISH_PRESETS.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}
             </select></label>
-            <div class="row"><button data-finish class="primary">壁・屋根・窓に材料を付ける</button><button data-paint>手で塗る</button></div>
-            <p class="muted small">面の向きから外壁・屋根・窓（押し込んだ開口）・地面を自動で判定します。選択中の面があればその面だけ。あとから「手で塗る」で個別に変えられます。</p>`
+            <div class="row wrap"><button data-finish class="primary" title="面の向きから外壁・屋根・窓（押し込んだ開口）・地面を自動で判定します。選択中の面があればその面だけ">材料を付ける</button><button data-paint title="あとから個別に塗り分けます">手で塗る</button></div>`
           : ''
       }
-      <label class="form-row"><span>日時（日本時間）</span>
+      <label class="form-row"><span>日付</span>
         <span class="row tight">
           <select data-month>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${st.month === i + 1 ? 'selected' : ''}>${i + 1}月</option>`).join('')}</select>
-          <select data-day>${[1, 5, 10, 15, 20, 21, 25].map((d) => `<option value="${d}" ${st.day === d ? 'selected' : ''}>${d}日</option>`).join('')}</select>
+          <select data-day>${Array.from({ length: 31 }, (_, i) => i + 1).map((d) => `<option value="${d}" ${st.day === d ? 'selected' : ''}>${d}日</option>`).join('')}</select>
         </span></label>
       <label class="form-row"><span>時刻 <b data-time>${hh}:${String(mm).padStart(2, '0')}</b></span>
-        <input type="range" min="6" max="18" step="0.25" value="${st.hour}" data-hour></label>
-      <p class="muted small">太陽の高さ ${sun.altitude.toFixed(0)}°・方位 ${sun.azimuth.toFixed(0)}°（モデルの位置の緯度経度で計算）${sun.altitude < 4 ? '　<b>太陽が沈んでいます</b>' : ''}</p>
+        <input type="range" min="6" max="22" step="0.25" value="${st.hour}" data-hour></label>
+      <p class="muted small" title="モデルの位置の緯度経度で計算">太陽 高さ ${sun.altitude.toFixed(0)}°・方位 ${sun.azimuth.toFixed(0)}°${sun.altitude < 0 ? '　<b>日没後（夜）</b>' : sun.altitude < 6 ? '　<b>夕方・明け方</b>' : ''}</p>
       <div class="row wrap">
+        <button data-preset-time="TODAY,19.5">今日の夜</button>
         <button data-preset-time="4,20,10">春の朝</button>
         <button data-preset-time="6,21,12">夏の昼</button>
         <button data-preset-time="10,15,15.5">秋の午後</button>
@@ -1460,18 +1503,20 @@ export class UI {
       <div class="checks">
         <label><input type="checkbox" data-opt="shadows" ${st.shadows ? 'checked' : ''}> 影</label>
         <label><input type="checkbox" data-opt="edges" ${st.edges ? 'checked' : ''}> 線を表示</label>
-        <label><input type="checkbox" data-opt="high" ${st.high ? 'checked' : ''}> 高品質（陰影を強調）</label>
+        <label title="陰影を強調・きめ細かい影"><input type="checkbox" data-opt="high" ${st.high ? 'checked' : ''}> 高品質</label>
         <label><input type="checkbox" data-opt="showPointClouds" ${st.showPointClouds ? 'checked' : ''}> 点群</label>
         <label><input type="checkbox" data-opt="showSheets" ${st.showSheets ? 'checked' : ''}> 図面</label>
-        <label><input type="checkbox" data-opt="interiorLights" ${st.interiorLights !== false ? 'checked' : ''}> 室内の照明を点ける</label>
+        <label><input type="checkbox" data-opt="interiorLights" ${st.interiorLights !== false ? 'checked' : ''}> 照明を点ける</label>
       </div>
 
       <h3><span class="step-no">2</span>視点を決める</h3>
-      <div class="row wrap"><button data-auto class="primary" title="鳥瞰・人の目線・真上の 4 つの視点を一覧に追加して、そのままスライドショーで見せます">おすすめの視点でスライドショー</button><button data-add>今の視点を追加</button><button data-slideshow title="一覧の視点を順に全画面で見せます（自動で進みます）">スライドショー</button></div>
-      <div class="row wrap"><button data-walk class="${app.tool.def.id === 'walk' ? 'primary' : ''}">${app.tool.def.id === 'walk' ? '立ち位置モードを終わる' : '立ち位置を選ぶ（中に入って見る）'}</button></div>
-      <div class="row wrap"><button data-open-furniture>家具・設備を置く…</button></div>
-      <p class="muted small">「立ち位置を選ぶ」→ 床をクリックするとそこに立ち、ドラッグでその場から見回せます（外に出ません）。ホイールや ↑↓ で歩き、気に入ったら「今の視点を追加」。</p>
-      <p class="muted small">画面を左ドラッグで回し、ホイールで寄って、気に入った角度で「今の視点を追加」。視点はレイヤーの表示も覚えるので、「レイヤー」で屋根を隠してから追加すると中が見える視点になります。</p>
+      <div class="row wrap"><button data-auto class="primary" title="鳥瞰・人の目線・真上の 4 つの視点を一覧に追加して、そのままスライドショーで見せます">おすすめでスライドショー</button><button data-slideshow title="一覧の視点を順に全画面で見せます（自動で進みます）">スライドショー</button></div>
+      <div class="row wrap"><button data-add>今の視点を追加</button><button data-walk class="${app.tool.def.id === 'walk' ? 'primary' : ''}" title="床をクリックするとそこに立ち、ドラッグでその場から見回せます">${app.tool.def.id === 'walk' ? '立ち位置を終わる' : '立ち位置'}</button><button data-open-furniture>家具…</button></div>
+      <details class="tips"><summary>ヒント</summary>
+        <p>画面を左ドラッグで回し、ホイールで寄って、気に入った角度で「今の視点を追加」。</p>
+        <p>「立ち位置」→ 床をクリックするとそこに立ち、ドラッグで見回せます。ホイールや ↑↓ で歩けます。</p>
+        <p>視点はレイヤーの表示も覚えます。「レイヤー」で屋根を隠してから追加すると中が見える視点になります。</p>
+      </details>
       <div class="scene-list">
         ${app.scenes.items
           .map(
@@ -1479,7 +1524,7 @@ export class UI {
               <button class="scene-thumb" data-go title="この視点を見る">${sc.thumbnail ? `<img src="${sc.thumbnail}" alt="">` : '<span>▶</span>'}</button>
               <div class="scene-meta">
                 <input data-name value="${esc(sc.name)}" aria-label="シーン名">
-                ${sc.hiddenLayers?.length ? `<span class="muted small">非表示: ${esc(sc.hiddenLayers.join('・'))}</span>` : ''}
+                ${sc.hiddenLayers?.length ? `<span class="muted small" title="非表示: ${esc(sc.hiddenLayers.join('・'))}">非表示: ${esc(sc.hiddenLayers.join('・'))}</span>` : ''}
                 <div class="row tight">
                   <button data-up title="前へ" ${i === 0 ? 'disabled' : ''}>↑</button>
                   <button data-down title="後へ" ${i === app.scenes.items.length - 1 ? 'disabled' : ''}>↓</button>
@@ -1539,8 +1584,14 @@ export class UI {
     $('[data-hour]')!.addEventListener('change', () => this.refreshPanel(['present']));
     body.querySelectorAll<HTMLButtonElement>('[data-preset-time]').forEach((b) =>
       b.addEventListener('click', () => {
-        const [m, d, h] = b.dataset.presetTime!.split(',').map(Number);
-        app.updateRender({ month: m, day: d, hour: h });
+        const parts = b.dataset.presetTime!.split(',');
+        if (parts[0] === 'TODAY') {
+          const t = new Date();
+          app.updateRender({ month: t.getMonth() + 1, day: t.getDate(), hour: Number(parts[1]) });
+        } else {
+          const [m, d, h] = parts.map(Number);
+          app.updateRender({ month: m, day: d, hour: h });
+        }
         this.refreshPanel(['present']);
       }),
     );
@@ -1665,6 +1716,7 @@ export class UI {
       document.removeEventListener('fullscreenchange', onFs);
       overlay.remove();
       this.root.classList.remove('slideshow');
+      this.refreshPanelHandle();
       window.removeEventListener('keydown', onKey, true);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       setTimeout(() => {
@@ -1735,6 +1787,7 @@ export class UI {
         this.renderFurniture(body);
         // スマホ・タブレットではパネルを閉じて置く場所を見せる
         this.root.classList.remove('panel-open');
+        this.refreshPanelHandle();
       }),
     );
     body.querySelector('[data-fstop]')?.addEventListener('click', () => {
