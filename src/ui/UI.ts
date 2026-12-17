@@ -1508,6 +1508,12 @@ export class UI {
         <label><input type="checkbox" data-opt="showSheets" ${st.showSheets ? 'checked' : ''}> 図面</label>
         <label><input type="checkbox" data-opt="interiorLights" ${st.interiorLights !== false ? 'checked' : ''}> 照明を点ける</label>
       </div>
+      ${
+        st.style === 'real' && st.interiorLights !== false
+          ? `<label class="form-row" title="照明器具（「照明（光る面）」を塗った面）の明かりの強さ。夜は自動でさらに強くなります"><span>照明の明るさ <b data-lightv>${(st.lightBrightness ?? 1).toFixed(1)}</b></span>
+        <input type="range" min="0.2" max="3" step="0.1" value="${st.lightBrightness ?? 1}" data-light></label>`
+          : ''
+      }
 
       <h3><span class="step-no">2</span>視点を決める</h3>
       <div class="row wrap"><button data-auto class="primary" title="鳥瞰・人の目線・真上の 4 つの視点を一覧に追加して、そのままスライドショーで見せます">おすすめでスライドショー</button><button data-slideshow title="一覧の視点を順に全画面で見せます（自動で進みます）">スライドショー</button></div>
@@ -1582,6 +1588,12 @@ export class UI {
       setTime();
     });
     $('[data-hour]')!.addEventListener('change', () => this.refreshPanel(['present']));
+    $<HTMLInputElement>('[data-light]')?.addEventListener('input', (e) => {
+      const v = Number((e.target as HTMLInputElement).value);
+      const lbl = $('[data-lightv]');
+      if (lbl) lbl.textContent = v.toFixed(1);
+      app.updateRender({ lightBrightness: v });
+    });
     body.querySelectorAll<HTMLButtonElement>('[data-preset-time]').forEach((b) =>
       b.addEventListener('click', () => {
         const parts = b.dataset.presetTime!.split(',');
@@ -1597,7 +1609,11 @@ export class UI {
     );
     $<HTMLSelectElement>('[data-ground]')!.addEventListener('change', (e) => app.updateRender({ ground: (e.target as HTMLSelectElement).value as RenderSettings['ground'] }));
     body.querySelectorAll<HTMLInputElement>('[data-opt]').forEach((c) =>
-      c.addEventListener('change', () => app.updateRender({ [c.dataset.opt!]: c.checked } as Partial<RenderSettings>)),
+      c.addEventListener('change', () => {
+        app.updateRender({ [c.dataset.opt!]: c.checked } as Partial<RenderSettings>);
+        // 「照明を点ける」で明るさのスライダーを出す／隠す
+        if (c.dataset.opt === 'interiorLights') this.refreshPanel(['present']);
+      }),
     );
     $('[data-auto]')!.addEventListener('click', () => {
       // おすすめの視点を一覧に足して、そのままスライドショー（足した最初の視点から）

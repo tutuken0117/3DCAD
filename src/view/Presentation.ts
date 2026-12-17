@@ -57,7 +57,12 @@ export interface RenderSettings {
   showSheets: boolean;
   /** 照明器具（光る材料の面）の位置に明かりを点ける */
   interiorLights?: boolean;
+  /** 照明の明るさ（1 = 標準、0.2〜3） */
+  lightBrightness?: number;
 }
+
+/** 照明の明かりを置く数の上限 */
+const MAX_LAMPS = 40;
 
 function smoothstep(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -81,6 +86,7 @@ export const DEFAULT_SETTINGS: RenderSettings = {
   showPointClouds: false,
   showSheets: false,
   interiorLights: true,
+  lightBrightness: 1,
 };
 
 export interface ImageOptions {
@@ -378,11 +384,15 @@ export class Presentation {
       e.normal.addScaledVector(model.faceNormal(f), area);
       byGroup.set(g, e);
     }
-    const list = [...byGroup.values()].sort((a, b) => b.area - a.area).slice(0, 24);
+    // 置く明かりは面積の大きい順に最大 MAX_LAMPS 個（多すぎると重くなる）
+    const list = [...byGroup.values()].sort((a, b) => b.area - a.area).slice(0, MAX_LAMPS);
+    // 明るさ: パネルの「照明の明るさ」× 夜は自動で強く（昼 1 倍 → 日没後 2 倍）
+    const daylight = smoothstep(-6, 8, this.sun().altitude);
+    const k = (this.settings.lightBrightness ?? 1) * (1 + (1 - daylight));
     for (const e of list) {
       const pos = e.sum.divideScalar(e.area).addScaledVector(e.normal.normalize(), 0.12);
       // 面積に応じた明るさ（ダウンライト 〜 ベースライト・高天井用）
-      const light = new PointLight('#ffe9c8', Math.min(14, 2 + e.area * 30), 12, 2);
+      const light = new PointLight('#ffe9c8', Math.min(14, 2 + e.area * 30) * k, 16, 2);
       light.position.copy(pos);
       this.lamps.add(light);
     }
