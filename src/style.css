@@ -1329,3 +1329,30 @@ details.tips p {
     display: none;
   }
 }
+
+/* レイヤー: 名前を 1 行目いっぱいに出し、面数・ボタンは 2 行目へ（狭いパネルでも名前が読める） */
+.layer-item {
+  flex-wrap: wrap;
+}
+.layer-item .layer-name {
+  flex: 1 1 calc(100% - 100px);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.layer-item .small {
+  margin-left: auto;
+}
+.layer-group {
+  margin: 6px 0 10px;
+  border-left: 3px solid #1f6fff;
+  padding-left: 6px;
+}
+.layer-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  font-size: 15px;
+  cursor: pointer;
+}

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { App } from '../App';
 import { DEFAULT_LAYER } from '../core/Model';
+import { groupLayers, LAYER_SEP } from '../core/layerGroups';
 import { formatArea, formatCoord, formatLength, getDisplayUnit, parseLength, setDisplayUnit } from '../core/units';
 import { ZONES, formatDms } from '../geo/jprcs';
 import type { DrawingImportOptions } from '../io/drawingImport';
@@ -1233,24 +1234,41 @@ export class UI {
     }
     body.innerHTML = `
       <h3>レイヤー（タグ）</h3>
-      <p class="muted">◉ = 新しく描く図形のレイヤー。図面の画層ごとに「押し出し」で一括して立体にできます。</p>
+      <p class="muted">◉ = 新しく描く図形のレイヤー。図面の画層ごとに「押し出し」で一括して立体にできます。名前を「仮設／土のう」のように「／」で区切ると、見出しごとにまとまります。</p>
       <div class="layers">
-        ${[...model.layers.values()]
-          .map((l) => {
+        ${groupLayers([...model.layers.values()], (l) => l.name)
+          .map(({ group, items }) => {
+            const rows = items.map((l) => {
             const c = counts.get(l.name)!;
-            return `<div class="layer-item" data-name="${esc(l.name)}">
+            return `<div class="layer-item${group ? ' in-group' : ''}" data-name="${esc(l.name)}">
               <input type="radio" name="cur-layer" ${model.currentLayer === l.name ? 'checked' : ''} title="現在のレイヤー">
               <input type="checkbox" data-vis ${l.visible ? 'checked' : ''} title="表示">
               <input type="color" value="${l.color}" title="色（表示 →「面: レイヤーの色」で反映）">
-              <span class="layer-name" title="${esc(l.name)}">${esc(l.name)}</span>
+              <span class="layer-name" title="${esc(l.name)}">${esc(group ? l.name.slice(group.length + 1) : l.name)}</span>
               <span class="muted small">${c.faces}面 ${c.edges}線</span>
               ${c.hfaces ? '<button data-extrude title="水平な面を一括で押し出し">押し出し</button>' : ''}
               ${l.name !== DEFAULT_LAYER ? '<button data-del title="レイヤーを削除（中身はレイヤー 0 へ）">×</button>' : ''}
+            </div>`;
+            });
+            if (!group) return rows.join('');
+            const on = items.filter((l) => l.visible).length;
+            return `<div class="layer-group" data-group="${esc(group)}">
+              <label class="layer-group-head"><input type="checkbox" data-gvis ${on === items.length ? 'checked' : ''} data-some="${on > 0 && on < items.length ? 1 : ''}" title="まとめて表示・非表示"><b>${esc(group)}</b></label>
+              ${rows.join('')}
             </div>`;
           })
           .join('')}
       </div>
       <div class="row"><input data-new placeholder="新しいレイヤー名"><button data-add>追加</button></div>`;
+    body.querySelectorAll<HTMLDivElement>('.layer-group').forEach((el) => {
+      const box = el.querySelector<HTMLInputElement>('[data-gvis]')!;
+      box.indeterminate = !!box.dataset.some;
+      box.addEventListener('change', () => {
+        const prefix = el.dataset.group! + LAYER_SEP;
+        for (const l of model.layers.values()) if (l.name.startsWith(prefix)) l.visible = box.checked;
+        model.emitChange();
+      });
+    });
     body.querySelectorAll<HTMLDivElement>('.layer-item').forEach((row) => {
       const name = row.dataset.name!;
       const layer = model.layers.get(name)!;
