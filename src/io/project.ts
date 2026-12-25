@@ -95,3 +95,10 @@ export async function clearAutosave(): Promise<void> {
     /* 無視 */
   }
 }
+
+/** プロジェクトファイルの中身を読む。gzip で縮めた .3dcad もそのまま開ける */
+export async function readProjectText(file: Blob): Promise<string> {
+  const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return file.text();
+  return new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}

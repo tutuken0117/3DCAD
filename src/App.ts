@@ -19,7 +19,7 @@ import { parsePointCloud, parseTextPoints, detectPointCloudFormat } from './io/p
 import {
   clearAutosave,
   loadAutosave,
-  parseProject,
+  parseProject, readProjectText,
   PROJECT_EXT,
   saveAutosave,
   type ProjectFile,
@@ -657,7 +657,7 @@ export class App {
   projectHandle: FileHandleLike | null = null;
 
   async openProject(file: File, handle?: FileHandleLike): Promise<void> {
-    const p = parseProject(await file.text());
+    const p = parseProject(await readProjectText(file));
     this.projectName = file.name.replace(/\.3dcad\.json$|\.json$|\.3dcad$/i, '');
     await this.loadProjectFile(p);
     this.projectHandle = handle ?? null;
