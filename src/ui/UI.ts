@@ -693,6 +693,7 @@ export class UI {
       const bar = h('div', { class: 'fullview-bar' });
       bar.innerHTML = `
         <button data-fv="zoom" title="全体を表示">${ICONS.fit}</button>
+        <button data-fv="tape" title="寸法を測る（2 点をクリック。もう一度押すと消えます）">${ICONS.tape}</button>
         <button data-fv="walk" title="立ち位置（床や地面をタップしてそこに立つ）">${ICONS.walk}</button>
         <button data-fv="exit" class="fv-exit" title="全画面を終わる">✕ 戻る</button>`;
       bar.addEventListener('click', (e) => {
@@ -705,6 +706,13 @@ export class UI {
           if (app.tool.def.id !== 'walk') app.viewport.setNavigationMode(app.presentation.active ? 'orbit' : 'default');
           this.refreshViewBar();
         }
+        if (b.dataset.fv === 'tape') {
+          const on = app.tool.def.id !== 'tape';
+          app.setTool(on ? 'tape' : 'select');
+          app.viewport.setNavigationMode('orbit');
+          if (on) this.toast('測る 2 点をクリック。寸法は残ります（もう一度ボタンを押すと消えます）', 4000);
+          this.refreshViewBar();
+        }
         if (b.dataset.fv === 'exit') this.setModelOnly(false);
       });
       this.viewportEl.appendChild(bar);
@@ -712,6 +720,7 @@ export class UI {
     }
     this.fullviewBar.hidden = !show;
     this.fullviewBar.querySelector<HTMLButtonElement>('[data-fv=exit]')!.hidden = !modelOnly;
+    this.fullviewBar.querySelector('[data-fv=tape]')!.classList.toggle('on', app.tool.def.id === 'tape');
     this.fullviewBar.querySelector('[data-fv=walk]')!.classList.toggle('on', app.tool.def.id === 'walk');
   }
 
@@ -1452,7 +1461,7 @@ export class UI {
       this.root.classList.add('panel-open');
       this.root.classList.remove('panel-collapsed');
       this.refreshPanelHandle();
-      this.setHint('左ドラッグで視点を回す・右ドラッグで移動・ホイールでズーム。右の「プレゼン」パネルで ① 見た目 → ② 視点 → ③ 書き出し');
+      this.setHint('左ドラッグで回す・ホイール押し込み（か右ドラッグ）で横に移動・ホイールでズーム・右上のメジャーで寸法。右の「プレゼン」パネルで ① 見た目 → ② 視点 → ③ 書き出し');
     } else {
       this.app.tool.updateStatus();
     }
@@ -1895,6 +1904,7 @@ export class UI {
         <tr><td>中ボタンドラッグ</td><td>視点の回転</td></tr>
         <tr><td>Shift+中 / 右ドラッグ</td><td>パン（平行移動）</td></tr>
         <tr><td>ホイール</td><td>ズーム（カーソル位置へ）</td></tr>
+        <tr><td>プレゼン画面</td><td>左ドラッグ＝回す、ホイール押し込み・右ドラッグ＝平行移動</td></tr>
         <tr><td>表示 ▾ →「左ドラッグで回す・右ドラッグで範囲選択」</td><td>オンにすると 左ドラッグ＝回す、右ドラッグ＝範囲選択（どのツールからでも）、ホイール押し込み＝平行移動。クリックと右クリックのメニューはそのまま</td></tr>
         <tr><td>Space</td><td>選択</td></tr>
         <tr><td>L / R / C</td><td>線 / 長方形 / 円</td></tr>
@@ -1902,7 +1912,7 @@ export class UI {
         <tr><td>K</td><td>図面から立体（外形をクリック → Enter）</td></tr>
         <tr><td>右クリック</td><td>メニュー（削除・グループ化など）</td></tr>
         <tr><td>M / Q</td><td>移動（Ctrl でコピー） / 回転</td></tr>
-        <tr><td>T / I</td><td>メジャー / 座標</td></tr>
+        <tr><td>T / I</td><td>メジャー（2 点をクリック。寸法は残り、Esc で 1 つずつ消す。プレゼン画面でも使えます） / 座標</td></tr>
         <tr><td>E / B</td><td>消しゴム / ペイント</td></tr>
         <tr><td>O / H</td><td>オービット / パン（トラックパッド用）</td></tr>
         <tr><td>Ctrl+G / Ctrl+Shift+G</td><td>グループ化 / グループ解除</td></tr>

@@ -36,6 +36,7 @@ import type { Tool } from './tools/Tool';
 import { UI } from './ui/UI';
 import { Inference } from './view/Inference';
 import { ModelRenderer } from './view/ModelRenderer';
+import { DimensionLayer } from './view/DimensionLayer';
 import { Overlay } from './view/Overlay';
 import { PointCloudManager, type AxisOrder } from './view/PointCloudManager';
 import { SheetManager, sheetFromLegacyUnderlay, VIEW_LABEL, type Sheet, type SheetData, type SheetView } from './view/SheetManager';
@@ -57,6 +58,8 @@ export class App {
   readonly sheets: SheetManager;
   readonly inference: Inference;
   readonly overlay: Overlay;
+  /** 画面に残る寸法（メジャー） */
+  readonly dimensions: DimensionLayer;
   readonly ui: UI;
   readonly ar: ARViewer;
   readonly presentation: Presentation;
@@ -78,6 +81,7 @@ export class App {
     this.sheets = new SheetManager(this.viewport);
     this.inference = new Inference(this.viewport, this.model, this.renderer, this.pointClouds, this.sheets);
     this.overlay = new Overlay(this.viewport);
+    this.dimensions = new DimensionLayer(this.viewport);
     this.ar = new ARViewer(this);
     this.presentation = new Presentation(this);
     this.scenes = new SceneManager(this.viewport);
@@ -255,7 +259,10 @@ export class App {
     });
     canvas.addEventListener('dblclick', (e) => this.tool.onDoubleClick(e));
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    canvas.addEventListener('pointerleave', () => this.overlay.showInference(null));
+    canvas.addEventListener('pointerleave', () => {
+      this.overlay.showInference(null);
+      this.dimensions.setCursor(null);
+    });
 
     // ファイルのドラッグ＆ドロップ
     const root = this.ui.viewportEl;
@@ -590,6 +597,7 @@ export class App {
   async newProject(): Promise<void> {
     if (!this.model.isEmpty() && !(await this.ui.confirm('新規作成', '現在のモデルを破棄して新規作成しますか？', '新規作成'))) return;
     this.tool.reset();
+    this.dimensions.clear();
     this.model.clear();
     for (const c of [...this.pointClouds.clouds]) this.pointClouds.remove(c);
     void this.sheets.load([]);
@@ -632,6 +640,7 @@ export class App {
 
   async loadProjectFile(p: ProjectFile): Promise<void> {
     this.tool.reset();
+    this.dimensions.clear();
     this.geo.load(p.geo ?? {});
     loadMaterialSettings(p.materials ?? readMaterialDefaults());
     this.model.load(p.model);

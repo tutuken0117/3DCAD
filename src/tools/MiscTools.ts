@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { formatCoord, formatLength, parseLength } from '../core/units';
 import { formatDms } from '../geo/jprcs';
+import { measure } from '../view/DimensionLayer';
 import type { Sheet } from '../view/SheetManager';
 import { Tool, type ToolDef } from './Tool';
 
@@ -8,47 +9,107 @@ import { Tool, type ToolDef } from './Tool';
 // メジャー
 // ---------------------------------------------------------------------------
 
+/**
+ * 2 点をクリックして寸法を測る。測った寸法は、ツールを終えるまで画面に残る。
+ * プレゼン画面・モデルだけ表示では、左ドラッグは視点の回転のまま（動かさずに離したときだけ点を取る）。
+ */
 export class TapeTool extends Tool {
   readonly def: ToolDef = { id: 'tape', label: 'メジャー', key: 'T', icon: 'tape' };
   vcbLabel = '長さ';
   private start: Vector3 | null = null;
+  private down: { x: number; y: number } | null = null;
+  /** 画面に触れている指（2 本指の拡大・移動を、点を取る操作と取り違えないため） */
+  private touches = new Set<number>();
 
   hint(): string {
-    return this.start ? '測る終点をクリック' : '測る始点をクリック（端点・点群にスナップします）';
+    return this.start
+      ? '測る終点をクリック（Esc で取り消し）'
+      : '測る 2 点をクリック（端点・線・点群に吸い付きます）。寸法は残ります。Esc で 1 つずつ消す';
+  }
+
+  deactivate(): void {
+    this.app.dimensions.clear();
+    super.deactivate();
   }
 
   reset(): void {
     this.start = null;
+    this.down = null;
+    this.touches.clear();
+    this.app.dimensions.setPending(null);
+    this.app.dimensions.setCursor(null);
     super.reset();
   }
 
   private describe(a: Vector3, b: Vector3): string {
-    const d = b.clone().sub(a);
-    const horiz = Math.hypot(d.x, d.z);
-    return `距離 ${formatLength(d.length())}　水平 ${formatLength(horiz)}　高低差 ${formatLength(d.y)}`;
+    const m = measure(a, b);
+    return `距離 ${formatLength(m.length)}　水平 ${formatLength(m.horizontal)}　高低差 ${formatLength(m.rise)}`;
+  }
+
+  /** カーソルの位置の点（線・印は寸法の表示で描くので、作図用の印は出さない） */
+  private pick(e: PointerEvent): Vector3 {
+    const inf = this.infer(e, this.start ? { from: this.start } : {});
+    return inf.point.clone();
   }
 
   onPointerMove(e: PointerEvent): void {
-    const inf = this.infer(e, this.start ? { from: this.start } : {});
+    // 視点を動かしている間は測らない（重いモデルでもなめらかに回せるように）
+    if (e.buttons || e.pointerType === 'touch') {
+      this.app.dimensions.setCursor(null);
+      this.app.overlay.showInference(null);
+      return;
+    }
+    const p = this.pick(e);
+    this.app.dimensions.setCursor(p);
     if (this.start) {
-      this.app.overlay.setRubberBand(this.start, inf.point, inf);
-      this.app.ui.setVcbValue(formatLength(this.start.distanceTo(inf.point)));
-      this.app.ui.setHint(this.describe(this.start, inf.point));
+      this.app.dimensions.setPending({ a: this.start, b: p });
+      this.app.ui.setVcbValue(formatLength(this.start.distanceTo(p)));
+      this.app.ui.setHint(this.describe(this.start, p));
     }
   }
 
   onPointerDown(e: PointerEvent): void {
     if (e.button !== 0) return;
-    const inf = this.infer(e, this.start ? { from: this.start } : {});
+    if (e.pointerType === 'touch') {
+      if (e.isPrimary) this.touches.clear();
+      this.touches.add(e.pointerId);
+      if (this.touches.size > 1) {
+        this.down = null;
+        return;
+      }
+    }
+    this.down = { x: e.clientX, y: e.clientY };
+  }
+
+  onPointerUp(e: PointerEvent): void {
+    this.touches.delete(e.pointerId);
+    if (e.button !== 0 || !this.down) return;
+    const moved = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y);
+    this.down = null;
+    if (moved > (e.pointerType === 'touch' ? 10 : 5)) return;
+    const p = this.pick(e);
+    this.app.dimensions.setPending(null);
     if (!this.start) {
-      this.start = inf.point.clone();
+      this.start = p;
+      this.app.dimensions.setPending({ a: p, b: p });
       this.updateStatus();
       return;
     }
-    const msg = this.describe(this.start, inf.point);
-    this.app.ui.toast(msg, 6000);
+    if (this.start.distanceTo(p) < 1e-6) return this.app.dimensions.setPending({ a: p, b: p });
+    this.app.dimensions.add(this.start, p);
+    const msg = this.describe(this.start, p);
     this.start = null;
-    this.app.overlay.setRubberBand(null);
+    this.updateStatus();
+    this.app.ui.setHint(msg);
+  }
+
+  onKeyDown(e: KeyboardEvent): boolean {
+    if (e.key === 'Escape' || e.key === 'Delete' || e.key === 'Backspace') {
+      if (!this.start) this.app.dimensions.removeLast();
+      this.reset();
+      return true;
+    }
+    return super.onKeyDown(e);
   }
 }
 
@@ -109,7 +170,7 @@ export class CoordTool extends Tool {
 export class OrbitTool extends Tool {
   readonly def: ToolDef = { id: 'orbit', label: 'オービット', key: 'O', icon: 'orbit' };
   hint(): string {
-    return 'ドラッグで視点を回転。ホイールでズーム（マウスの中ボタンでも回転できます）';
+    return 'ドラッグで視点を回転・ホイールでズーム・ホイール押し込みで平行移動';
   }
   activate(): void {
     super.activate();

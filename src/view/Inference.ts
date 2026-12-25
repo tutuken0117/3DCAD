@@ -1,5 +1,5 @@
-import { Plane, Ray, Vector2, Vector3 } from 'three';
-import type { Model } from '../core/Model';
+import { Matrix4, Plane, Ray, Vector2, Vector3 } from 'three';
+import type { Edge, Model } from '../core/Model';
 import type { ModelRenderer } from './ModelRenderer';
 import type { Viewport } from './Viewport';
 import type { PointCloudManager } from './PointCloudManager';
@@ -16,6 +16,16 @@ export type InferenceType =
   | 'onSheet'
   | 'ground'
   | 'free';
+
+/** 辺の両端の画面座標と、カメラの前にあるか */
+interface ScreenSeg {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  aFront: boolean;
+  bFront: boolean;
+}
 
 export type AxisName = 'x' | 'y' | 'z';
 
@@ -65,6 +75,15 @@ export const INFERENCE_LABEL: Record<InferenceType, string> = {
 const SNAP_PX = 10;
 const EDGE_PX = 6;
 const AXIS_PX = 14;
+
+/** 点と、線分 (ax,ay)-(bx,by) の距離の 2 乗（画面上） */
+export function segDistSq(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = dx * dx + dy * dy;
+  const t = len > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
+  return (px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2;
+}
 
 /** 線分上で、レイに最も近い点 */
 function closestOnSegmentToRay(ray: Ray, a: Vector3, b: Vector3): Vector3 {
@@ -134,21 +153,29 @@ export class Inference {
     const v = this.snapVertex(mouse, opt.excludeVertices, occluded) ?? this.snapSheetPoint(mouse, 'endpoint', occluded);
     if (v) return v;
 
-    // 2. 中点
+    // 2. 中点（エッジ上の候補も一緒に集める）
     const scr = new Vector2();
     let best: InferenceResult | null = null;
     let bestD = SNAP_PX;
-    for (const e of this.model.edges.values()) {
-      if (!this.model.isLayerVisible(e.layer)) continue;
-      if (opt.excludeVertices && (opt.excludeVertices.has(e.a) || opt.excludeVertices.has(e.b))) continue;
-      const mid = this.model.pos(e.a).clone().add(this.model.pos(e.b)).multiplyScalar(0.5);
-      vp.toScreen(mid, scr);
-      const d = scr.distanceTo(mouse);
+    let edgeBest: InferenceResult | null = null;
+    let edgeBestD = EDGE_PX;
+    const mid = new Vector3();
+    this.eachVisibleEdge(opt.excludeVertices, (e, pa, pb, s) => {
+      // 画面上で遠い線は、計算せずに飛ばす（カメラの後ろにかかる線だけは、これまでどおり調べる）
+      if (s.aFront && s.bFront && segDistSq(mouse.x, mouse.y, s.ax, s.ay, s.bx, s.by) > (SNAP_PX + 1) ** 2) return;
+      mid.copy(pa).add(pb).multiplyScalar(0.5);
+      let d = vp.toScreen(mid, scr).distanceTo(mouse);
       if (d < bestD && !occluded(mid)) {
         bestD = d;
-        best = { point: mid, type: 'midpoint', edgeId: e.id };
+        best = { point: mid.clone(), type: 'midpoint', edgeId: e.id };
       }
-    }
+      const p = closestOnSegmentToRay(ray, pa, pb);
+      d = vp.toScreen(p, scr).distanceTo(mouse);
+      if (d < edgeBestD && !occluded(p)) {
+        edgeBestD = d;
+        edgeBest = { point: p, type: 'onEdge', edgeId: e.id };
+      }
+    });
     if (best) return best;
     const sm = this.snapSheetPoint(mouse, 'midpoint', occluded);
     if (sm) return sm;
@@ -172,18 +199,8 @@ export class Inference {
     }
 
     // 4. エッジ上
+    if (edgeBest) return edgeBest;
     bestD = EDGE_PX;
-    for (const e of this.model.edges.values()) {
-      if (!this.model.isLayerVisible(e.layer)) continue;
-      if (opt.excludeVertices && (opt.excludeVertices.has(e.a) || opt.excludeVertices.has(e.b))) continue;
-      const p = closestOnSegmentToRay(ray, this.model.pos(e.a), this.model.pos(e.b));
-      const d = vp.toScreen(p, scr).distanceTo(mouse);
-      if (d < bestD && !occluded(p)) {
-        bestD = d;
-        best = { point: p, type: 'onEdge', edgeId: e.id };
-      }
-    }
-    if (best) return best;
     for (const [a, b, n] of this.sheets.worldSegments()) {
       const p = closestOnSegmentToRay(ray, a, b);
       const d = vp.toScreen(p, scr).distanceTo(mouse);
@@ -220,6 +237,39 @@ export class Inference {
     return { point: ray.at(Math.max(1, vp.camera.position.distanceTo(vp.controls.target)), new Vector3()), type: 'free' };
   }
 
+  /**
+   * 表示中の辺を、両端の画面座標つきで順に見る。
+   * 数十万本の辺でも遅くならないように、途中でオブジェクトを作らずに計算する（s は使い回す）。
+   */
+  private eachVisibleEdge(
+    exclude: Set<number> | undefined,
+    fn: (e: Edge, a: Vector3, b: Vector3, s: ScreenSeg) => void,
+  ): void {
+    const cam = this.viewport.camera;
+    cam.updateMatrixWorld();
+    const m = new Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements;
+    const { x: w, y: h } = this.viewport.size;
+    const shown = new Map<string, boolean>();
+    const s: ScreenSeg = { ax: 0, ay: 0, bx: 0, by: 0, aFront: true, bFront: true };
+    for (const e of this.model.edges.values()) {
+      let vis = shown.get(e.layer);
+      if (vis === undefined) shown.set(e.layer, (vis = this.model.isLayerVisible(e.layer)));
+      if (!vis || (exclude && (exclude.has(e.a) || exclude.has(e.b)))) continue;
+      const a = this.model.pos(e.a);
+      const b = this.model.pos(e.b);
+      const wa = m[3] * a.x + m[7] * a.y + m[11] * a.z + m[15];
+      const wb = m[3] * b.x + m[7] * b.y + m[11] * b.z + m[15];
+      s.aFront = wa > 1e-6;
+      s.bFront = wb > 1e-6;
+      if (!s.aFront && !s.bFront) continue;
+      s.ax = (((m[0] * a.x + m[4] * a.y + m[8] * a.z + m[12]) / wa + 1) / 2) * w;
+      s.ay = ((1 - (m[1] * a.x + m[5] * a.y + m[9] * a.z + m[13]) / wa) / 2) * h;
+      s.bx = (((m[0] * b.x + m[4] * b.y + m[8] * b.z + m[12]) / wb + 1) / 2) * w;
+      s.by = ((1 - (m[1] * b.x + m[5] * b.y + m[9] * b.z + m[13]) / wb) / 2) * h;
+      fn(e, a, b, s);
+    }
+  }
+
   /** 図面シートの線の端点・中点 */
   private snapSheetPoint(mouse: Vector2, kind: 'endpoint' | 'midpoint', occluded?: (p: Vector3) => boolean): InferenceResult | null {
     const scr = new Vector2();
@@ -244,22 +294,20 @@ export class Inference {
     exclude?: Set<number>,
     occluded?: (p: Vector3) => boolean,
   ): InferenceResult | null {
-    const scr = new Vector2();
     let best: InferenceResult | null = null;
     let bestD = SNAP_PX;
-    const visible = new Set<number>();
-    for (const e of this.model.edges.values()) {
-      if (this.model.isLayerVisible(e.layer)) (visible.add(e.a), visible.add(e.b));
-    }
-    for (const id of visible) {
-      if (exclude?.has(id)) continue;
-      const p = this.model.pos(id);
-      const d = this.viewport.toScreen(p, scr).distanceTo(mouse);
-      if (d < bestD && !occluded?.(p)) {
+    const test = (id: number, p: Vector3, x: number, y: number, front: boolean) => {
+      if (!front) return;
+      const d = Math.hypot(x - mouse.x, y - mouse.y);
+      if (d < bestD && !exclude?.has(id) && !occluded?.(p)) {
         bestD = d;
         best = { point: p.clone(), type: 'endpoint', vertexId: id };
       }
-    }
+    };
+    this.eachVisibleEdge(undefined, (e, pa, pb, s) => {
+      test(e.a, pa, s.ax, s.ay, s.aFront);
+      test(e.b, pb, s.bx, s.by, s.bFront);
+    });
     return best;
   }
 }

@@ -124,7 +124,9 @@ export class Viewport {
     this.navMode = mode;
     const left = mode === 'orbit' ? MOUSE.ROTATE : mode === 'pan' ? MOUSE.PAN : (null as unknown as MOUSE);
     const alt = this.leftDragOrbit && mode === 'default';
-    this.controls.mouseButtons = { LEFT: left, MIDDLE: alt ? MOUSE.PAN : MOUSE.ROTATE, RIGHT: alt ? (null as unknown as MOUSE) : MOUSE.PAN };
+    // 左ドラッグで回せるときは、ホイール押し込みは平行移動（プレゼン画面でも編集画面の設定と同じ）
+    const middlePan = this.leftDragOrbit || mode === 'orbit';
+    this.controls.mouseButtons = { LEFT: left, MIDDLE: middlePan ? MOUSE.PAN : MOUSE.ROTATE, RIGHT: alt ? (null as unknown as MOUSE) : MOUSE.PAN };
     // タッチ: 1 本指はツール操作（オービット/パンツールのときは視点操作）、2 本指でズーム・パン
     const one = mode === 'orbit' ? TOUCH.ROTATE : mode === 'pan' ? TOUCH.PAN : (null as unknown as TOUCH);
     this.controls.touches = { ONE: one, TWO: TOUCH.DOLLY_PAN };
