@@ -40,11 +40,12 @@ import {
   type MaterialCategory,
   type MaterialDef,
 } from '../core/materials';
-import { writeMaterialDefaults, writeSaveMode } from '../io/userSettings';
+import { readToolOrder, writeMaterialDefaults, writeSaveMode, writeToolOrder } from '../io/userSettings';
 import { canPickLocation, saveMode } from '../io/saveFile';
 import { FURNITURE, FURNITURE_CATEGORIES, type FurnitureCategory } from '../core/furniture';
 import type { FurnitureTool } from '../tools/FurnitureTool';
 import { furnitureThumb } from './furnitureThumb';
+import { applyOrder, makeSortable } from './toolbarOrder';
 import { materialSwatch } from '../view/materialTextures';
 import { isStandalone, promptInstall } from '../pwa';
 
@@ -89,6 +90,8 @@ export class UI {
   private vcbInput!: HTMLInputElement;
   private coordEl!: HTMLDivElement;
   private toolButtons = new Map<string, HTMLButtonElement>();
+  /** 左のツールを並べる（標準の並びなら true） */
+  private arrangeTools: (order: string[] | undefined) => boolean = () => true;
   private panelBodies = new Map<PanelId, HTMLDivElement>();
   private tabButtons = new Map<PanelId, HTMLButtonElement>();
   private currentPanel: PanelId = 'entity';
@@ -201,6 +204,7 @@ export class UI {
             <button data-style="xray">面: 透過（X 線）</button>
             <button data-style="wireframe">面: 非表示（ワイヤー）</button>
             <hr>
+            <button data-act="tools-reset">左のメニューの並びを元に戻す</button>
             <button data-act="mouse-left-orbit" class="mouse-opt" title="左ドラッグ＝回す、右ドラッグ＝範囲選択、ホイール押し込み＝平行移動。クリックと右クリックのメニューはこれまでどおり">左ドラッグで回す・右ドラッグで範囲選択</button>
           </div>
         </div>
@@ -223,26 +227,39 @@ export class UI {
       ['tape', 'eraser', 'paint', 'coord'],
       ['orbit', 'pan', 'walk'],
     ];
-    for (const g of groups) {
-      const grp = h('div', { class: 'tool-group' });
-      for (const id of g) {
-        const t = app.tools.get(id)!;
-        const b = h(
-          'button',
-          { class: 'tool', title: `${t.def.label}（${t.def.key}）`, 'data-tool': id },
-          `${ICONS[t.def.icon] ?? ''}<span>${t.def.label}</span>`,
-        );
-        b.addEventListener('click', () => app.setTool(id));
-        this.toolButtons.set(id, b);
-        grp.appendChild(b);
-      }
-      toolbar.appendChild(grp);
+    for (const id of groups.flat()) {
+      const t = app.tools.get(id)!;
+      const b = h(
+        'button',
+        { class: 'tool', title: `${t.def.label}（${t.def.key}）\nドラッグで並べ替え`, 'data-tool': id, 'data-item': id },
+        `${ICONS[t.def.icon] ?? ''}<span>${t.def.label}</span>`,
+      );
+      b.addEventListener('click', () => app.setTool(id));
+      this.toolButtons.set(id, b);
+      toolbar.appendChild(b);
     }
-    const colorRow = h('div', { class: 'tool-group color-row' });
-    this.paintSwatch = h('button', { class: 'paint-swatch', title: '塗る材料・色を選ぶ' }) as HTMLButtonElement;
+    this.paintSwatch = h('button', { class: 'paint-swatch', title: '塗る材料・色を選ぶ\nドラッグで並べ替え', 'data-item': 'swatch' }) as HTMLButtonElement;
     this.paintSwatch.addEventListener('click', () => this.togglePalette());
-    colorRow.appendChild(this.paintSwatch);
-    toolbar.appendChild(colorRow);
+    toolbar.appendChild(this.paintSwatch);
+    // ドラッグで並べ替え（この端末に保存）。標準の並びのときだけ、種類ごとの区切り線を出す
+    const defaults = [...groups.flat(), 'swatch'];
+    const heads = new Set([...groups.map((g) => g[0]), 'swatch']);
+    this.arrangeTools = (order) => {
+      const ids = applyOrder(defaults, order);
+      const standard = ids.join() === defaults.join();
+      ids.forEach((id, k) => {
+        const el = toolbar.querySelector<HTMLElement>(`[data-item="${id}"]`)!;
+        el.classList.toggle('tool-head', standard && k > 0 && heads.has(id));
+        toolbar.appendChild(el);
+      });
+      return standard;
+    };
+    this.arrangeTools(readToolOrder());
+    makeSortable(toolbar, () => {
+      const ids = [...toolbar.children].map((x) => (x as HTMLElement).dataset.item!);
+      writeToolOrder(this.arrangeTools(ids) ? undefined : ids);
+      this.toast('左のメニューの並びを保存しました（「表示 ▾」から元に戻せます）', 3000);
+    });
 
     const side = h('aside', { class: 'sidepanel' });
     const tabs = h('div', { class: 'tabs' });
@@ -355,6 +372,11 @@ export class UI {
       if (act === 'restore') void app.restoreAutosave();
       if (act === 'save') void app.saveProject();
       if (act === 'save-as') void app.saveProject(true);
+      if (act === 'tools-reset') {
+        writeToolOrder(undefined);
+        this.arrangeTools(undefined);
+        this.toast('左のメニューを標準の並びに戻しました');
+      }
       if (act === 'mouse-left-orbit') {
         app.setMouseSettings({ leftDragOrbit: !app.mouse.leftDragOrbit });
         this.refreshMouse();
@@ -1906,6 +1928,7 @@ export class UI {
         <tr><td>ホイール</td><td>ズーム（カーソル位置へ）</td></tr>
         <tr><td>プレゼン画面</td><td>左ドラッグ＝回す、ホイール押し込み・右ドラッグ＝平行移動</td></tr>
         <tr><td>表示 ▾ →「左ドラッグで回す・右ドラッグで範囲選択」</td><td>オンにすると 左ドラッグ＝回す、右ドラッグ＝範囲選択（どのツールからでも）、ホイール押し込み＝平行移動。クリックと右クリックのメニューはそのまま</td></tr>
+        <tr><td>左のメニューをドラッグ</td><td>並べ替え（指では長押ししてから動かす）。「表示 ▾」で元の並びに戻せます</td></tr>
         <tr><td>Space</td><td>選択</td></tr>
         <tr><td>L / R / C</td><td>線 / 長方形 / 円</td></tr>
         <tr><td>P</td><td>プッシュ/プル</td></tr>

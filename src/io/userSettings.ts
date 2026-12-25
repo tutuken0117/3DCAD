@@ -46,3 +46,8 @@ export interface MouseSettings {
 const KEY_MOUSE = '3dcad.mouse';
 export const readMouseSettings = (): MouseSettings => ({ leftDragOrbit: !!read<Partial<MouseSettings>>(KEY_MOUSE)?.leftDragOrbit });
 export const writeMouseSettings = (m: MouseSettings) => write(KEY_MOUSE, m);
+
+/** 左のツールの並び順（並べ替えていなければ undefined） */
+const KEY_TOOL_ORDER = '3dcad.toolOrder';
+export const readToolOrder = () => read<string[]>(KEY_TOOL_ORDER);
+export const writeToolOrder = (ids: string[] | undefined) => write(KEY_TOOL_ORDER, ids);
