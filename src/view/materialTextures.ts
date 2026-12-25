@@ -222,7 +222,7 @@ function draw(def: MaterialDef, g: CanvasRenderingContext2D): void {
       break;
     }
     case 'grass': {
-      for (let i = 0; i < 9000; i++) {
+      for (let i = 0; i < 16000; i++) {
         g.strokeStyle = shade(base, (r() - 0.5) * 0.5);
         g.lineWidth = 1;
         const x = r() * SIZE;
@@ -308,11 +308,53 @@ function draw(def: MaterialDef, g: CanvasRenderingContext2D): void {
     case 'gravel': {
       // 砂利・土（小石の粒）
       noise(g, 0.12, 17, 2);
-      for (let i = 0; i < 2600; i++) {
+      for (let i = 0; i < 4200; i++) {
         g.fillStyle = shade(base, (r() - 0.5) * 0.6);
         g.beginPath();
         g.ellipse(r() * SIZE, r() * SIZE, 2 + r() * 5, 2 + r() * 4, r() * Math.PI, 0, Math.PI * 2);
         g.fill();
+      }
+      break;
+    }
+    case 'rock': {
+      // 自然の岩肌（濃淡のむら・ざらつき・細いひび）。端で模様が切れないよう、はみ出しは反対側にも描く
+      const wrap = (x: number, y: number, rad: number, fn: (x: number, y: number) => void) => {
+        for (const dx of [-SIZE, 0, SIZE])
+          for (const dy of [-SIZE, 0, SIZE])
+            if (x + dx > -rad && x + dx < SIZE + rad && y + dy > -rad && y + dy < SIZE + rad) fn(x + dx, y + dy);
+      };
+      for (let i = 0; i < 260; i++) {
+        const rad = 5 + r() * r() * 55;
+        const col = r() < 0.5 ? '0,0,0' : '255,255,255';
+        const a = col === '0,0,0' ? 0.03 + r() * 0.07 : 0.02 + r() * 0.03;
+        wrap(r() * SIZE, r() * SIZE, rad, (x, y) => {
+          const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+          gr.addColorStop(0, `rgba(${col},${a})`);
+          gr.addColorStop(1, `rgba(${col},0)`);
+          g.fillStyle = gr;
+          g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+        });
+      }
+      for (let i = 0; i < 9000; i++) {
+        g.fillStyle = `rgba(${r() < 0.55 ? '0,0,0' : '255,255,255'},${0.04 + r() * 0.12})`;
+        const s = 1 + r() * 2.5;
+        g.fillRect(r() * SIZE, r() * SIZE, s, s);
+      }
+      for (let i = 0; i < 34; i++) {
+        const pts: [number, number][] = [[0, 0]];
+        let dir = r() * Math.PI * 2;
+        for (let k = 0; k < 12; k++) {
+          dir += (r() - 0.5) * 0.5;
+          const [px, py] = pts[pts.length - 1];
+          pts.push([px + Math.cos(dir) * 9, py + Math.sin(dir) * 9]);
+        }
+        g.strokeStyle = `rgba(0,0,0,${0.1 + r() * 0.16})`;
+        g.lineWidth = 0.8 + r() * 1.2;
+        wrap(r() * SIZE, r() * SIZE, 110, (x, y) => {
+          g.beginPath();
+          pts.forEach(([px, py], k) => (k ? g.lineTo(x + px, y + py) : g.moveTo(x + px, y + py)));
+          g.stroke();
+        });
       }
       break;
     }
@@ -365,13 +407,17 @@ const materialCache = new Map<string, MeshStandardMaterial>();
 
 /** 3D 描画用のマテリアル（doubleSided: 裏面も同じ見た目で描く） */
 export function threeMaterial(def: MaterialDef, doubleSided: boolean): MeshStandardMaterial {
-  const key = `${sig(def)}:${def.opacity}:${def.roughness}:${def.emissive}:${doubleSided}`;
+  const key = `${sig(def)}:${def.opacity}:${def.roughness}:${def.emissive}:${def.smooth}:${doubleSided}`;
   let m = materialCache.get(key);
   if (!m) {
     const map = materialTexture(def);
     m = new MeshStandardMaterial({
       color: map ? '#ffffff' : def.color,
       map,
+      // なめらかな材料: 隣の材料と色をつなげる倍率を頂点色で受け取り、模様の濃淡を細かい凹凸に使う
+      vertexColors: !!def.smooth,
+      bumpMap: def.smooth ? map : null,
+      bumpScale: 2,
       roughness: def.roughness,
       metalness: def.metalness,
       transparent: def.opacity !== undefined,

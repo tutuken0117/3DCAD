@@ -19,6 +19,7 @@ import type { Model } from '../core/Model';
 import { materialTexture } from '../view/materialTextures';
 import type { GeoReference } from '../geo/GeoReference';
 import { FRONT_COLOR } from '../view/ModelRenderer';
+import { boxUv, smoothShading } from '../core/smoothShading';
 
 export interface ExportSceneOptions {
   /** 底面中央を原点に移動する（AR 用） */
@@ -47,6 +48,7 @@ export function buildExportScene(model: Model, opt: ExportSceneOptions): ExportS
   // 色（または材料）ごとにメッシュを分ける。材料はテクスチャ付きで書き出す
   type Bucket = { pos: number[]; nrm: number[]; uv: number[] };
   const buckets = new Map<string, Bucket>();
+  const smooth = smoothShading(model);
   for (const f of model.faces.values()) {
     if (!model.isLayerVisible(f.layer)) continue;
     const { points: pts, tris, normal: n } = model.faceTriangles(f);
@@ -58,8 +60,11 @@ export function buildExportScene(model: Model, opt: ExportSceneOptions): ExportS
     for (const tri of tris) {
       for (const i of tri) {
         b.pos.push(pts[i].x, pts[i].y, pts[i].z);
-        b.nrm.push(n.x, n.y, n.z);
-        b.uv.push(pts[i].dot(u), pts[i].dot(v));
+        const s = smooth(f, pts[i]);
+        const sn = s ? s.normal : n;
+        b.nrm.push(sn.x, sn.y, sn.z);
+        if (s) b.uv.push(...boxUv(pts[i], n));
+        else b.uv.push(pts[i].dot(u), pts[i].dot(v));
       }
     }
   }

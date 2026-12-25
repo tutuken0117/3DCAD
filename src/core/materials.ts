@@ -21,6 +21,7 @@ export type MaterialPattern =
   | 'block'
   | 'panel'
   | 'gravel'
+  | 'rock'
   | 'grass'
   | 'asphalt'
   | 'flooring'
@@ -41,6 +42,11 @@ export interface MaterialDef {
   pattern: MaterialPattern;
   /** テクスチャ 1 枚が覆う長さ (m) */
   tile: number;
+  /**
+   * なめらかに見せる（岩・地形・石など）。隣の面と法線・色をつなげて、三角形の角を目立たなくする。
+   * 角ばった所（折れ角が大きい所）はそのまま残る
+   */
+  smooth?: boolean;
   /** 利用者が作った材料 */
   custom?: boolean;
   /** 光る強さ（照明器具の発光面） */

@@ -18,6 +18,7 @@ import {
 import { planeBasis } from '../core/geometry';
 import { getMaterial, MAT_PREFIX } from '../core/materials';
 import type { Model } from '../core/Model';
+import { boxUv, smoothShading } from '../core/smoothShading';
 import { threeMaterial } from './materialTextures';
 import type { Selection } from '../core/Selection';
 import type { Viewport } from './Viewport';
@@ -140,6 +141,7 @@ export class ModelRenderer {
     const fade = new Color('#e9eef2');
     const editing = m.activeGroup;
     const useMaterials = this.faceStyle === 'shaded' && !this.whiteModel;
+    const smooth = smoothShading(m);
     for (const f of m.faces.values()) {
       if (!m.isLayerVisible(f.layer)) continue;
       const { points: pts, tris, normal: n } = m.faceTriangles(f);
@@ -155,9 +157,14 @@ export class ModelRenderer {
         for (const i of tri) {
           const p = pts[i];
           b.pos.push(p.x, p.y, p.z);
-          b.nrm.push(n.x, n.y, n.z);
-          b.col.push(c.r, c.g, c.b);
-          b.uv.push(p.dot(u), p.dot(v));
+          const s = smooth(f, p);
+          if (s) b.nrm.push(s.normal.x, s.normal.y, s.normal.z);
+          else b.nrm.push(n.x, n.y, n.z);
+          // なめらかな材料は、隣の材料と色がつながるように倍率を入れる（材料で描かないときはふつうの色）
+          if (s && key && key !== 'white') b.col.push(...s.tint);
+          else b.col.push(c.r, c.g, c.b);
+          if (s) b.uv.push(...boxUv(p, n));
+          else b.uv.push(p.dot(u), p.dot(v));
         }
         b.faces.push(f.id);
       }
